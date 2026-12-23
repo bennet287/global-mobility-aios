@@ -9,7 +9,10 @@ Initial deployment target:
 
 ## Exact release identity before target-host acceptance
 
-Production application images must be built from a clean Git checkout through the canonical helper:
+Production application images must be built from a clean Git checkout through the canonical helper.
+Use Docker Compose with BuildKit and `additional_contexts` support. Both Compose profiles pass
+`agents/role_cards` as the named `role_cards` build context for the shared API/worker image.
+Rebuild that image after card changes; no host card mount is required.
 
 ```bash
 python scripts/production_release_identity.py show --json

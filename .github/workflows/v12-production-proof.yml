@@ -51,6 +51,9 @@ jobs:
 
           with open('/tmp/gmai-production-compose.json', encoding='utf-8') as handle:
               services = json.load(handle)['services']
+          for service in ('worker', 'api-migrate', 'beat'):
+              assert services[service]['image'] == services['api']['image']
+              assert services[service]['build'] == services['api']['build']
           assert not services['postgres'].get('ports'), 'PostgreSQL must not publish a host port'
           expected_env = {
               'postgres': {'POSTGRES_USER', 'POSTGRES_PASSWORD_FILE', 'POSTGRES_DB'},
@@ -121,6 +124,21 @@ jobs:
           assert {port['target'] for port in ingress_ports} == {80, 443}
           assert all(port.get('host_ip') in (None, '', '0.0.0.0', '::') for port in ingress_ports)
           assert 'env_file' not in services['ingress']
+          PY
+
+      - name: Verify controlled-agent prompts in the production API and worker image
+        run: |
+          docker compose --env-file .env.production.example -f docker-compose.prod.yml build api
+          image=$(jq -er '.services.api.image' /tmp/gmai-production-compose.json)
+          docker run --rm --pull=never --network none --read-only -i "$image" python -B - <<'PY'
+          from app.agents.registry import CONTROLLED_AGENT_REGISTRY
+          from app.services.role_card_loader import build_system_prompt, load_role_card
+
+          assert CONTROLLED_AGENT_REGISTRY
+          for name, spec in CONTROLLED_AGENT_REGISTRY.items():
+              mission = load_role_card(spec["role_card"])["mission"]
+              assert mission and mission in build_system_prompt(name), name
+          print(f"Verified {len(CONTROLLED_AGENT_REGISTRY)} controlled-agent prompts")
           PY
 
       - name: Validate ingress configuration

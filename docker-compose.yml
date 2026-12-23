@@ -1,7 +1,11 @@
+x-role-card-context: &role_card_context
+  role_cards: ./agents/role_cards
+
 services:
   api:
     build:
       context: ./apps/api
+      additional_contexts: *role_card_context
     container_name: gmai-api
     env_file: .env.docker
     ports:
@@ -25,6 +29,7 @@ services:
   api-migrate:
     build:
       context: ./apps/api
+      additional_contexts: *role_card_context
     container_name: gmai-api-migrate
     env_file: .env.docker
     depends_on:
@@ -38,6 +43,7 @@ services:
   worker:
     build:
       context: ./apps/api
+      additional_contexts: *role_card_context
     container_name: gmai-worker
     env_file: .env.docker
     volumes:
@@ -59,6 +65,7 @@ services:
   beat:
     build:
       context: ./apps/api
+      additional_contexts: *role_card_context
     container_name: gmai-beat
     env_file: .env.docker
     volumes:

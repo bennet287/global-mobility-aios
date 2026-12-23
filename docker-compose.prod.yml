@@ -122,6 +122,9 @@ x-bootstrap-secret-volume: &bootstrap_secret_volume
   bind:
     create_host_path: false
 
+x-role-card-context: &role_card_context
+  role_cards: ./agents/role_cards
+
 services:
   postgres:
     image: postgres:16-alpine
@@ -144,6 +147,7 @@ services:
     image: global-mobility-aios-api:${AIOS_RELEASE_COMMIT_SHA:?Build through scripts/production_release_identity.py}-${AIOS_RELEASE_CONFIGURATION_FINGERPRINT:?Build through scripts/production_release_identity.py}
     build:
       context: ./apps/api
+      additional_contexts: *role_card_context
       args: *release_build_args
     container_name: gmai-api-migrate-prod
     environment:
@@ -173,6 +177,7 @@ services:
     image: global-mobility-aios-api:${AIOS_RELEASE_COMMIT_SHA:?Build through scripts/production_release_identity.py}-${AIOS_RELEASE_CONFIGURATION_FINGERPRINT:?Build through scripts/production_release_identity.py}
     build:
       context: ./apps/api
+      additional_contexts: *role_card_context
       args: *release_build_args
     container_name: gmai-api-prod
     environment:
@@ -268,6 +273,7 @@ services:
     image: global-mobility-aios-api:${AIOS_RELEASE_COMMIT_SHA:?Build through scripts/production_release_identity.py}-${AIOS_RELEASE_CONFIGURATION_FINGERPRINT:?Build through scripts/production_release_identity.py}
     build:
       context: ./apps/api
+      additional_contexts: *role_card_context
       args: *release_build_args
     container_name: gmai-worker-prod
     environment:
@@ -300,6 +306,7 @@ services:
     image: global-mobility-aios-api:${AIOS_RELEASE_COMMIT_SHA:?Build through scripts/production_release_identity.py}-${AIOS_RELEASE_CONFIGURATION_FINGERPRINT:?Build through scripts/production_release_identity.py}
     build:
       context: ./apps/api
+      additional_contexts: *role_card_context
       args: *release_build_args
     container_name: gmai-beat-prod
     environment:

@@ -22,6 +22,7 @@ RUN pip install --no-cache-dir --upgrade pip \
     && pip install --no-cache-dir -r /app/requirements.txt -c /app/constraints.txt
 
 COPY . /app
+COPY --from=role_cards /*.md /agents/role_cards/
 
 EXPOSE 8000
 
