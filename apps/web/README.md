@@ -18,7 +18,7 @@ It does **not** auto-send client messages, submit applications, convert leads, o
 ## Requirements
 
 - **Node.js 24** — the accepted/proven frontend runtime; the repository-root `.nvmrc` declares this major
-- **Next.js 16.3.4** / React 19.0.8 as locked by `package-lock.json`
+- **Next.js 16.4.6** / React 19.0.8 as locked by `package-lock.json`
 - Backend running on `http://127.0.0.1:8000`
 
 Node 20 is not the accepted frontend proof runtime because the request/auth contract uses Node's TypeScript strip-types support. Verify `node --version` before installing or testing frontend dependencies.
