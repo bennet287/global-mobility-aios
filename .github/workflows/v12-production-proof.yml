@@ -347,7 +347,8 @@ jobs:
   living-organization-browser:
     name: Living Organization + V2 hardening browser proof
     needs: frontend
-    runs-on: ubuntu-latest
+    # Q15 compares exact screenshot bytes reviewed on Ubuntu 24.04.
+    runs-on: ubuntu-24.04
     env:
       NEXT_PUBLIC_API_BASE_URL: http://127.0.0.1:8000
       NEXT_PUBLIC_AUTH_ALLOW_HEADER_ROLE: "true"
