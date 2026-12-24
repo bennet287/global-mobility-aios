@@ -7,6 +7,7 @@ import secrets
 import subprocess
 import time
 import uuid
+from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -19,6 +20,9 @@ DEFAULT_OUTPUT_DIR = ROOT / "backups" / "postgres"
 DEFAULT_POSTGRES_IMAGE = "postgres:16-alpine"
 BACKUP_SCHEMA_VERSION = "gmai-postgres-backup-v1"
 RESTORE_SCHEMA_VERSION = "gmai-postgres-restore-verification-v1"
+_SINGLE_REVISION_SQL = (
+    "SELECT version_num FROM alembic_version WHERE (SELECT count(*) FROM alembic_version) = 1;"
+)
 
 
 def _utc_now() -> datetime:
@@ -77,12 +81,12 @@ def _source_schema_metadata(base: list[str], postgres_user: str, postgres_db: st
             "-d",
             postgres_db,
             "-Atc",
-            "SELECT version_num FROM alembic_version LIMIT 1;",
+            _SINGLE_REVISION_SQL,
         ]
     )
     alembic_version = alembic_result.stdout.strip()
     if not alembic_version:
-        raise RuntimeError("Source database alembic_version is missing")
+        raise RuntimeError("Source database requires exactly one alembic_version")
 
     table_count_result = _run_text(
         base
@@ -232,7 +236,7 @@ def _load_and_verify_manifest(backup_path: Path) -> tuple[dict[str, Any], str]:
     source_public_table_count = source.get("public_table_count")
     if not isinstance(source_alembic_version, str) or not source_alembic_version.strip():
         raise RuntimeError("Backup manifest source alembic_version is missing")
-    if not isinstance(source_public_table_count, int) or source_public_table_count <= 0:
+    if type(source_public_table_count) is not int or source_public_table_count <= 0:
         raise RuntimeError("Backup manifest source public_table_count is invalid")
 
     return payload, digest
@@ -241,8 +245,11 @@ def _load_and_verify_manifest(backup_path: Path) -> tuple[dict[str, Any], str]:
 def _wait_for_postgres(container_name: str, postgres_user: str, postgres_db: str, timeout_seconds: int) -> None:
     deadline = time.monotonic() + timeout_seconds
     while time.monotonic() < deadline:
+        # The entrypoint starts a temporary socket-only server during init.
+        # Wait for the final server on the container's own loopback interface.
         result = _run_text(
-            ["docker", "exec", container_name, "pg_isready", "-U", postgres_user, "-d", postgres_db],
+            ["docker", "exec", container_name, "pg_isready", "-h", "127.0.0.1",
+             "-U", postgres_user, "-d", postgres_db],
             check=False,
         )
         if result.returncode == 0:
@@ -256,7 +263,9 @@ def verify_restore(
     backup_path: Path,
     image: str = DEFAULT_POSTGRES_IMAGE,
     timeout_seconds: int = 60,
+    check_restored_data: Callable[[str, str, str], None] | None = None,
 ) -> Path:
+    """Run any additional data checks in the disposable container before issuing a receipt."""
     if not backup_path.is_file():
         raise FileNotFoundError(f"Backup not found: {backup_path}")
     if backup_path.stat().st_size <= 0:
@@ -353,17 +362,20 @@ def verify_restore(
                 "-d",
                 postgres_db,
                 "-Atc",
-                "SELECT version_num FROM alembic_version LIMIT 1;",
+                _SINGLE_REVISION_SQL,
             ]
         )
         alembic_version = alembic_result.stdout.strip()
         if not alembic_version:
-            raise RuntimeError("Restore completed but alembic_version is missing")
+            raise RuntimeError("Restored database requires exactly one alembic_version")
         if alembic_version != source_alembic_version:
             raise RuntimeError(
                 "Restored alembic_version does not match the source backup metadata "
                 f"({alembic_version!r} != {source_alembic_version!r})"
             )
+
+        if check_restored_data is not None:
+            check_restored_data(container_name, postgres_user, postgres_db)
 
         image_id_result = _run_text(
             ["docker", "inspect", "--format", "{{.Image}}", container_name]
@@ -394,7 +406,8 @@ def verify_restore(
         }
     finally:
         if started:
-            cleanup_result = _run_text(["docker", "rm", "-f", container_name], check=False)
+            # Remove the anonymous PGDATA volume along with this disposable container.
+            cleanup_result = _run_text(["docker", "rm", "-f", "-v", container_name], check=False)
             if verified_payload is not None and cleanup_result.returncode != 0:
                 detail = (cleanup_result.stderr or cleanup_result.stdout or "docker rm failed").strip()
                 raise RuntimeError(f"Restore verified but disposable-container cleanup failed: {detail[:1000]}")

@@ -366,6 +366,40 @@ jobs:
           apps/api/tests/test_organization_mobility_objective_execution_postgres.py
           apps/api/tests/test_organization_mobility_live_organization_postgres.py
 
+  rollback-recovery:
+    name: Isolated release rollback and PostgreSQL recovery
+    if: github.event_name == 'pull_request' && github.base_ref == 'main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            apps/api/requirements.txt
+            apps/api/constraints.txt
+      - name: Install constrained API dependencies
+        run: python -m pip install -r apps/api/requirements.txt -c apps/api/constraints.txt
+      - name: Rehearse a retained-schema switch and an isolated restore
+        env:
+          AIOS_TEST_CANDIDATE_SHA: ${{ github.event.pull_request.head.sha }}
+          # Reviewed test fixture only. Never select a live rollback release here.
+          AIOS_TEST_ROLLBACK_SHA: fa21ced7ed51c031b3db457d0f5c1c69a9e10147
+        run: python -m pytest -v -s apps/api/tests/test_release_rollback_rehearsal.py
+      - name: Preserve only the synthetic restore receipt
+        uses: actions/upload-artifact@v4
+        with:
+          name: isolated-recovery-${{ github.event.pull_request.head.sha }}
+          path: ${{ runner.temp }}/aios-recovery/*.restore-verification-*.json
+          if-no-files-found: error
+          retention-days: 7
+
   living-organization-browser:
     name: Living Organization + V2 hardening browser proof
     needs: frontend

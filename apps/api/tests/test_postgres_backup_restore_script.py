@@ -315,7 +315,43 @@ def test_verify_restore_uses_network_isolation_matches_source_schema_and_writes_
     assert docker_run[network_index + 1] == "none"
     assert "--rm" not in docker_run
     assert any("pg_restore" in call for call in calls)
-    assert calls[-1][:3] == ["docker", "rm", "-f"]
+    assert calls[-1] == ["docker", "rm", "-f", "-v", "gmai-restore-verify-abcdef1234"]
+
+
+def test_restore_data_mismatch_cleans_up_without_receipt(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    backup_path = tmp_path / "fixture.dump"
+    backup_path.write_bytes(b"fixture")
+    _write_manifest(backup_path)
+    calls = []
+
+    def run(args, *, check=True):
+        calls.append(args)
+        if "pg_isready" in args:
+            assert args[args.index("-h") + 1] == "127.0.0.1"
+        result = str(PUBLIC_TABLE_COUNT) if "pg_catalog.pg_tables" in args[-1] else MIGRATION_HEAD
+        return subprocess.CompletedProcess(args, 0, stdout=result, stderr="")
+
+    def reject(container: str, user: str, database: str) -> None:
+        assert container.startswith("gmai-restore-verify-")
+        assert (user, database) == ("gmai_restore", "gmai_restore_verify")
+        assert backup_restore._SINGLE_REVISION_SQL == calls[-1][-1]
+        raise RuntimeError("linked rows differ")
+
+    monkeypatch.setattr(backup_restore, "_run_text", run)
+    with pytest.raises(RuntimeError, match="linked rows differ"):
+        backup_restore.verify_restore(backup_path=backup_path, check_restored_data=reject)
+    assert calls[-1][:4] == ["docker", "rm", "-f", "-v"]
+    assert not list(tmp_path.glob("*.restore-verification-*.json"))
+
+
+def test_backup_rejects_an_ambiguous_revision(monkeypatch: pytest.MonkeyPatch) -> None:
+    def no_single_head(args):
+        assert "count(*) FROM alembic_version) = 1" in args[-1]
+        return subprocess.CompletedProcess(args, 0, stdout="", stderr="")
+
+    monkeypatch.setattr(backup_restore, "_run_text", no_single_head)
+    with pytest.raises(RuntimeError, match="exactly one"):
+        backup_restore._source_schema_metadata(["docker", "compose"], "test", "test")
 
 
 def test_verify_restore_fails_closed_on_source_schema_mismatch_and_cleans_container(

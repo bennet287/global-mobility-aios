@@ -527,11 +527,15 @@ print(json.dumps({
 
 
 def database_compatibility_probe() -> DatabaseCompatibilityObservation:
+    return _probe_database_in_container("gmai-api-prod")
+
+
+def _probe_database_in_container(container: str) -> DatabaseCompatibilityObservation:
     payload = _run_process(
         [
             "docker",
             "exec",
-            "gmai-api-prod",
+            container,
             "python",
             "-c",
             _DATABASE_COMPATIBILITY_CODE,

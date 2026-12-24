@@ -1,7 +1,7 @@
 # PostgreSQL Backup + Isolated Restore v1
 
 **Classification:** L SUPPORTING PARALLEL production foundation
-**Status:** IMPLEMENTED / REAL DOCKER RECOVERY PROOF PENDING
+**Status:** Isolated CI rehearsal available. Production recovery evidence remains pending.
 **Acceptance effect:** does not seal L and does not replace the remaining professional-review, live-provider, provider-failure, or guarded fresh-retrieval evidence gates.
 
 ## Purpose
@@ -18,7 +18,7 @@ This capability therefore separates two operations:
 - The utility never runs `DROP DATABASE`, `DROP SCHEMA`, or `docker compose down -v` against the source stack.
 - Restore verification targets only a newly created container named `gmai-restore-verify-*`.
 - The restore container is created with Docker `--network none` and exposes no host port.
-- The restore container is explicitly removed after verification; a success receipt is not written if cleanup fails.
+- Verification removes the disposable container and its anonymous data volume. A cleanup failure prevents a success receipt.
 - Backup artifacts and verification receipts are written beneath `backups/` by default; that directory is ignored by Git.
 - The integrity manifest contains database/user/schema metadata but never the PostgreSQL password.
 - The disposable restore password is generated per run and is not written to the receipt.
@@ -109,7 +109,7 @@ The utility fails closed when:
 
 - the production Compose or env file is missing;
 - the source PostgreSQL container does not expose the expected database/user variables;
-- source schema metadata is missing or changes while the dump is being created;
+- the source or restored database lacks a single Alembic revision, or the source schema metadata changes during backup;
 - `pg_dump` fails or creates an empty dump;
 - the companion manifest is absent, malformed, or mismatches filename, format, size, or SHA-256;
 - the disposable PostgreSQL container does not become ready;
@@ -131,7 +131,18 @@ apps/api/tests/test_postgres_backup_restore_script.py
 
 The tests cover backup/manifest creation, partial cleanup, post-dump metadata failure cleanup, schema-change rejection, mandatory-manifest behavior, digest tamper detection, required source metadata, network-isolated restore flow, source/restored schema-metadata parity, immutable receipt metadata, failure cleanup, and receipt suppression when cleanup fails.
 
-A real recovery proof still requires executing the utility against Docker with a representative PostgreSQL backup. Unit/static tests alone are not a recovery claim.
+## Release rehearsal in V12
+
+On pull requests into `main`, the V12 rollback and recovery job runs `apps/api/tests/test_release_rollback_rehearsal.py` on a disposable runner. It builds the exact PR head and a pinned ancestor with the existing release helper and verifies their image labels. The ancestor is a test fixture. It carries no production rollback approval and may share defects with the candidate.
+
+1. Start PostgreSQL 16 and Redis on an internal network. Migrate once to the candidate head and insert a synthetic lead, document and agent run.
+2. Start the candidate API, web app, worker and scheduler. Check their image identities, health or process status and database compatibility.
+3. Use the existing backup and restore functions. In addition to the CLI checks, the test inspects network isolation and compares every field and relationship in the three restored rows before a receipt can be issued.
+4. Switch only the four application services to the ancestor, then return to the original candidate images. Repeat the checks at each switch. The PostgreSQL and Redis containers must keep their identities and start times. The revision and linked records must remain unchanged.
+
+After cleanup, the job uploads only the synthetic restore receipt for seven days. The job log ties its dump digest to the tested commits and image IDs. A failure at any stage prevents upload.
+
+Production still requires a separately approved rollback target, retained images, a representative protected backup and recovery verification under the [deployment procedure](../infrastructure/deployment/README.md). The rehearsal uses test settings and covers neither ingress nor external object storage. It never issues operational gate receipts.
 
 ## Roadmap relationship
 
