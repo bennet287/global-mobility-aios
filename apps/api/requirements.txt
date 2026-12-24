@@ -9,8 +9,10 @@ alembic>=1.13
 # baseline proven available for the supported Windows CPython 3.13 lane.
 psycopg[binary]>=3.2.2
 qdrant-client>=1.12
-redis>=5.0
-celery>=5.4
+redis>=5.0,<6
+# Resolve both Redis extras so pip checks the transport against the client.
+celery[redis]>=5.4
+kombu[redis]>=5.6.2,<5.7
 minio>=7.2
 oci>=2.187.0
 httpx>=0.27
