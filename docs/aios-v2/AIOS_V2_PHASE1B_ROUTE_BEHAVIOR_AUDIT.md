@@ -1,8 +1,8 @@
 # AIOS V2 — Phase 1B Route-by-Route Behavioral Audit
 
-**Status:** COMPLETE — first behavioral classification  
-**Audit baseline:** `58fcec31d51d9ec1fba8e86e893721ca5735196d`  
-**Documentation branch:** `docs/aios-v2-master-plan`  
+**Status:** COMPLETE — first behavioral classification\
+**Audit baseline:** `58fcec31d51d9ec1fba8e86e893721ca5735196d`\
+**Documentation branch:** `docs/aios-v2-master-plan`\
 **Production mutation:** none
 
 This document classifies the existing App Router surfaces by user intent, observed behavior, authority/mutation posture, V2 conceptual home, and migration action.

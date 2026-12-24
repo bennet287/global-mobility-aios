@@ -1,6 +1,6 @@
 # AIOS V2 — Phase 1F Design Skill Status
 
-**Status:** V1 GOVERNING BASELINE COMPLETE  
+**Status:** V1 GOVERNING BASELINE COMPLETE\
 **Branch:** `design/aios-v2-complete-redesign`
 
 The AIOS Design Skill now has governing material across:

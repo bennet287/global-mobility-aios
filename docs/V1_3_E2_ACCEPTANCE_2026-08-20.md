@@ -1,7 +1,7 @@
 # V1.3-E.2 — Governed Eligibility Transition Intent Acceptance
 
-**Date:** 2026-08-20  
-**Branch:** `roadmap/global-mobility-aios-v12`  
+**Date:** 2026-08-20\
+**Branch:** `roadmap/global-mobility-aios-v12`\
 **Status:** COMPLETE / PASS / SEALED
 
 ## Accepted scope

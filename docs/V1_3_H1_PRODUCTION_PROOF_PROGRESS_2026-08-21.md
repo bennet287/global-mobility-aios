@@ -1,10 +1,10 @@
 # Global Mobility AIOS — V1.3-H.1 Production Proof Progress
 
-**Evidence date:** 2026-08-21  
-**Branch:** `roadmap/global-mobility-aios-v12`  
-**Accepted baseline remains:** V1.3-G.5  
-**Latest fully tested constrained-backend head:** `c4d958c6b6d16f3fbd2dd06d3968049f192ee9f0`  
-**Latest fresh PostgreSQL 16 proof head:** `76f0a7b7abe9312a25571f11624126b5d00a22b4`  
+**Evidence date:** 2026-08-21\
+**Branch:** `roadmap/global-mobility-aios-v12`\
+**Accepted baseline remains:** V1.3-G.5\
+**Latest fully tested constrained-backend head:** `c4d958c6b6d16f3fbd2dd06d3968049f192ee9f0`\
+**Latest fresh PostgreSQL 16 proof head:** `76f0a7b7abe9312a25571f11624126b5d00a22b4`\
 **Status:** PARTIAL PROOF RECORDED / BACKEND + FRESH POSTGRESQL H.1 PROOF PASS / FRONTEND SECURITY + CURRENT FRONTEND PROOF REQUIRED / H.1 ACCEPTANCE STILL PENDING
 
 This record captures real Human Owner local verification for the V12.18 H.1/Production Proof candidate. Failed proof attempts are intentionally preserved as evidence. It does not seal H.1 and does not authorize H.2.

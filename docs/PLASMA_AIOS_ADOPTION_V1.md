@@ -1,14 +1,14 @@
 # Plasma AI → Global Mobility AIOS Controlled Adoption V1
 
-**Date:** 2026-08-21  
-**Status:** CONTROLLED ADOPTION / PILOT APPROVED — NOT PRODUCTION ADOPTED  
-**Track:** Technology Radar / Platform Evolution  
+**Date:** 2026-08-21\
+**Status:** CONTROLLED ADOPTION / PILOT APPROVED — NOT PRODUCTION ADOPTED\
+**Track:** Technology Radar / Platform Evolution\
 **Canonical AIOS integration branch:** `design/aios-v2-complete-redesign`
 **Publication branch context:** `roadmap/global-mobility-aios-v12`
-**Canonical architecture refinement:** `GLOBAL_MOBILITY_AIOS_COMBINED_ARCHITECTURE_V1_1.md`  
-**Active Technology Radar:** `TECHNOLOGY_RADAR_V1_3_1.md`  
-**Accepted V1.3 baseline:** H.2.4 COMPLETE / PASS / SEALED  
-**H.2.2 runtime-health classification refinement:** COMPLETE / PASS / SEALED — Production Proof `32505228943`  
+**Canonical architecture refinement:** `GLOBAL_MOBILITY_AIOS_COMBINED_ARCHITECTURE_V1_1.md`\
+**Active Technology Radar:** `TECHNOLOGY_RADAR_V1_3_1.md`\
+**Accepted V1.3 baseline:** H.2.4 COMPLETE / PASS / SEALED\
+**H.2.2 runtime-health classification refinement:** COMPLETE / PASS / SEALED — Production Proof `32505228943`
 
 This file is the controlled-adoption boundary for Plasma Wiki/Fractal. The detailed canonical architecture is intentionally kept in `GLOBAL_MOBILITY_AIOS_COMBINED_ARCHITECTURE_V1_1.md` rather than duplicated here.
 

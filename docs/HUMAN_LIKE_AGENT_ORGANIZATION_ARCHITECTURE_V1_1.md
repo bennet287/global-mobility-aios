@@ -1,10 +1,10 @@
 # Global Mobility AIOS — Human-Like High-Autonomy Organization Architecture V1.1
 
-**Date:** 2026-08-19  
-**Status:** CANONICAL ARCHITECTURE DIRECTION / PARALLEL IMPLEMENTATION TRACK  
-**Supersedes for active direction:** [HUMAN_LIKE_AGENT_ORGANIZATION_ARCHITECTURE_V1.md](HUMAN_LIKE_AGENT_ORGANIZATION_ARCHITECTURE_V1.md)  
-**Runtime impact of this document:** none by itself  
-**Active product work:** Phase 13.17 owner-led human acceptance remains in progress / paused  
+**Date:** 2026-08-19\
+**Status:** CANONICAL ARCHITECTURE DIRECTION / PARALLEL IMPLEMENTATION TRACK\
+**Supersedes for active direction:** [HUMAN_LIKE_AGENT_ORGANIZATION_ARCHITECTURE_V1.md](HUMAN_LIKE_AGENT_ORGANIZATION_ARCHITECTURE_V1.md)\
+**Runtime impact of this document:** none by itself\
+**Active product work:** Phase 13.17 owner-led human acceptance remains in progress / paused
 
 ---
 

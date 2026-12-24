@@ -40,4 +40,3 @@ prints only the detached-safe result object afterward. A rerun is idempotent: if
 the canonical URL is already stored and the monitor is already reset, the command
 returns `changed=false` and `already_corrected=true` without creating another
 audit event.
-

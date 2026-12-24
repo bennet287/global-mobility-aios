@@ -1,7 +1,7 @@
 # V1.3-F.1 — Eligibility Decision Readiness
 
-**Date:** 2026-08-20  
-**Branch:** `roadmap/global-mobility-aios-v12`  
+**Date:** 2026-08-20\
+**Branch:** `roadmap/global-mobility-aios-v12`\
 **Status:** COMPLETE / PASS / SEALED
 
 Acceptance record: `docs/V1_3_F1_ACCEPTANCE_2026-08-20.md`

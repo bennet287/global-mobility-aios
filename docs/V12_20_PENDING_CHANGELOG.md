@@ -1,10 +1,10 @@
 # V12.20 Acceptance Changelog — V1.3-I.1 Capability Autonomy Truth Foundation
 
-**Date:** 2026-08-21  
-**Branch:** `roadmap/global-mobility-aios-v12`  
-**Status:** ACCEPTED / COMPLETE / PASS / SEALED  
-**Accepted technical candidate:** `581df5d99b65f0a7a49ace228ee707b881d508fa`  
-**Accepted Production Proof:** GitHub Actions run `32529241957`  
+**Date:** 2026-08-21\
+**Branch:** `roadmap/global-mobility-aios-v12`\
+**Status:** ACCEPTED / COMPLETE / PASS / SEALED\
+**Accepted technical candidate:** `581df5d99b65f0a7a49ace228ee707b881d508fa`\
+**Accepted Production Proof:** GitHub Actions run `32529241957`\
 **Acceptance record:** `docs/V1_3_I1_CAPABILITY_AUTONOMY_PROFILE_ACCEPTANCE_2026-08-21.md`
 
 This file retains its historical `PENDING_CHANGELOG` filename for continuity, but the I.1 delivery recorded here is now closed and accepted. The full code/runtime proof applies to the exact technical candidate above; later acceptance-documentation commits reconcile repository truth without pretending the full code suite reran on those docs-only SHAs.

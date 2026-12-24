@@ -1,8 +1,8 @@
 # V1.3-B.2 Acceptance — Governed WorkItem Assignment
 
-**Date:** 2026-08-20  
-**Branch:** `roadmap/global-mobility-aios-v12`  
-**Slice:** V1.3-B.2 — Governed WorkItem Assignment  
+**Date:** 2026-08-20\
+**Branch:** `roadmap/global-mobility-aios-v12`\
+**Slice:** V1.3-B.2 — Governed WorkItem Assignment\
 **Disposition:** **COMPLETE / PASS / SEALED**
 
 ## Purpose

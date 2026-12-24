@@ -1,7 +1,7 @@
 # V1.3-C.4 — Board/Cockpit Transparency Read Contract
 
-**Date:** 2026-08-20  
-**Branch:** `roadmap/global-mobility-aios-v12`  
+**Date:** 2026-08-20\
+**Branch:** `roadmap/global-mobility-aios-v12`\
 **State:** **IMPLEMENTED / CANONICAL REPOSITORY ACCEPTANCE PENDING**
 
 ## Purpose

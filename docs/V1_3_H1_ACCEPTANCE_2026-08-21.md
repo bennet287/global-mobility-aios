@@ -1,12 +1,12 @@
 # Global Mobility AIOS — V1.3 H.1 Acceptance Record
 
-**Acceptance date:** 2026-08-21  
-**Branch:** `roadmap/global-mobility-aios-v12`  
-**Acceptance candidate:** `0b19d61a417de2d372e101d4e132a6a0a6c2a84f`  
-**GitHub Actions run:** `32463849415`  
-**H.1 status:** ACCEPTED / SEALED  
-**Production Proof Gate:** ACCEPTED / GREEN  
-**Required-check enforcement:** CONFIGURED / OWNER-CONFIRMED  
+**Acceptance date:** 2026-08-21\
+**Branch:** `roadmap/global-mobility-aios-v12`\
+**Acceptance candidate:** `0b19d61a417de2d372e101d4e132a6a0a6c2a84f`\
+**GitHub Actions run:** `32463849415`\
+**H.1 status:** ACCEPTED / SEALED\
+**Production Proof Gate:** ACCEPTED / GREEN\
+**Required-check enforcement:** CONFIGURED / OWNER-CONFIRMED\
 **H.2 status:** READY TO BEGIN
 
 ## 1. Acceptance decision

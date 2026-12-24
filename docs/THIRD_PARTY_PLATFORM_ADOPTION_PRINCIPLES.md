@@ -1,9 +1,9 @@
 # Global Mobility AIOS — Third-Party Platform Adoption Principles
 
-**Version:** V1.3  
-**Date:** 2026-08-19  
-**Status:** Current architecture principle  
-**Active organization architecture:** [HUMAN_LIKE_AGENT_ORGANIZATION_ARCHITECTURE_V1_2.md](HUMAN_LIKE_AGENT_ORGANIZATION_ARCHITECTURE_V1_2.md)  
+**Version:** V1.3\
+**Date:** 2026-08-19\
+**Status:** Current architecture principle\
+**Active organization architecture:** [HUMAN_LIKE_AGENT_ORGANIZATION_ARCHITECTURE_V1_2.md](HUMAN_LIKE_AGENT_ORGANIZATION_ARCHITECTURE_V1_2.md)\
 **Active Radar:** [TECHNOLOGY_RADAR_V1_1.md](TECHNOLOGY_RADAR_V1_1.md)
 
 This document defines the permanent ownership boundary between Global Mobility AIOS and external frameworks, libraries, models, agent runtimes, execution systems, services, standards and infrastructure.

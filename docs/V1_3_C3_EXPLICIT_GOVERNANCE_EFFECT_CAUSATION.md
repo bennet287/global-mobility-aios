@@ -1,7 +1,7 @@
 # V1.3-C.3 — Explicit Governance → Effect Causation
 
-**Date:** 2026-08-20  
-**Branch:** `roadmap/global-mobility-aios-v12`  
+**Date:** 2026-08-20\
+**Branch:** `roadmap/global-mobility-aios-v12`\
 **State:** **IMPLEMENTED / CANONICAL REPOSITORY ACCEPTANCE PENDING**
 
 ## Purpose

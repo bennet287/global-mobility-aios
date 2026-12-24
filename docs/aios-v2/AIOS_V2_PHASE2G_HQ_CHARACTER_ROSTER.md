@@ -1,7 +1,7 @@
 # AIOS V2 — Phase 2G Governed HQ Character Roster
 
-**Status:** IMPLEMENTED / CI PROOF PENDING  
-**Branch:** `design/aios-v2-hq-character-roster` after clean reconstruction  
+**Status:** IMPLEMENTED / CI PROOF PENDING\
+**Branch:** `design/aios-v2-hq-character-roster` after clean reconstruction\
 **Base:** `design/aios-v2-complete-redesign` at `6850fd5fbdac0a12f8b7008138c3f6fbb7eaafb4`
 
 ## Purpose

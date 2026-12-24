@@ -1,10 +1,10 @@
 # Global Mobility AIOS — V1.3-I.2 Shadow Autonomy Evidence Profile Foundation
 
-**Date:** 2026-08-22  
-**Stage:** V1.3-I.2 — Shadow Autonomy Evidence Profile Foundation  
-**Status:** IMPLEMENTATION CONTRACT / NOT ACCEPTED  
-**Parent checkpoint:** V1.3-I.1 — COMPLETE / PASS / SEALED on technical candidate `581df5d99b65f0a7a49ace228ee707b881d508fa`  
-**Parent Production Proof:** GitHub Actions run `32529241957`  
+**Date:** 2026-08-22\
+**Stage:** V1.3-I.2 — Shadow Autonomy Evidence Profile Foundation\
+**Status:** IMPLEMENTATION CONTRACT / NOT ACCEPTED\
+**Parent checkpoint:** V1.3-I.1 — COMPLETE / PASS / SEALED on technical candidate `581df5d99b65f0a7a49ace228ee707b881d508fa`\
+**Parent Production Proof:** GitHub Actions run `32529241957`\
 **Parent migration head:** `0078_capability_autonomy_profile_foundation`
 
 ## 1. Purpose

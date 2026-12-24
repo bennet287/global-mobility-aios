@@ -1054,4 +1054,3 @@ def jurisdiction_coverage_receipt(session: Session, jurisdiction_id: Any) -> dic
             (registry.get("release_gate") or {}).get("global_coverage_claim_ready")
         ),
     }
-

@@ -1,12 +1,12 @@
 # Global Mobility AIOS — V1.3 K.1 Bounded Specialist Execution Acceptance
 
-**Date:** 2026-08-22  
-**Status:** COMPLETE / PASS / SEALED  
-**Technical candidate:** `9a7df63511e45f6a0945ae933929522314a04ec3`  
-**V12 Production Proof:** `32582805820` — 4/4 PASS  
-**Repository Policy Check:** `32582805835` — PASS  
-**Woodpecker push proof:** pipeline `#17` — 4/4 PASS  
-**Woodpecker pull-request proof:** pipeline `#18` — 4/4 PASS  
+**Date:** 2026-08-22\
+**Status:** COMPLETE / PASS / SEALED\
+**Technical candidate:** `9a7df63511e45f6a0945ae933929522314a04ec3`\
+**V12 Production Proof:** `32582805820` — 4/4 PASS\
+**Repository Policy Check:** `32582805835` — PASS\
+**Woodpecker push proof:** pipeline `#17` — 4/4 PASS\
+**Woodpecker pull-request proof:** pipeline `#18` — 4/4 PASS\
 **Parent programme:** V12.24 Outcome Evidence + Live Organization Programme
 
 ## 1. Accepted scope

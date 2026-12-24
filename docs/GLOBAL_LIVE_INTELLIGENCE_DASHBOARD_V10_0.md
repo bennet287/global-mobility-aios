@@ -85,4 +85,3 @@ state. The same scope is applied to headline counts, change feeds, heatmap activ
 and Opportunity Radar evidence. Confidence is never inferred from prose: it comes
 from the linked verified rule or governed classification proposal and remains unknown
 when neither exists. See `GLOBAL_INTELLIGENCE_FILTERS_V10_11.md`.
-

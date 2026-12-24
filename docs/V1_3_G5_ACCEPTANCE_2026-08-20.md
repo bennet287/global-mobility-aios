@@ -1,8 +1,8 @@
 # Global Mobility AIOS — V1.3-G.5 Acceptance Record
 
-**Date:** 2026-08-20  
-**Branch:** `roadmap/global-mobility-aios-v12`  
-**Accepted implementation head:** `e50a67d5167ace79423c62b3a729c45a82032bb8`  
+**Date:** 2026-08-20\
+**Branch:** `roadmap/global-mobility-aios-v12`\
+**Accepted implementation head:** `e50a67d5167ace79423c62b3a729c45a82032bb8`\
 **Status:** COMPLETE / PASS / SEALED
 
 ## Acceptance statement

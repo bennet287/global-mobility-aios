@@ -1,8 +1,8 @@
 # Global Mobility AIOS — V1.3-D.3 Acceptance
 
-**Date:** 2026-08-20  
-**Branch:** `roadmap/global-mobility-aios-v12`  
-**Slice:** V1.3-D.3 — Governed Context Authority Adapters  
+**Date:** 2026-08-20\
+**Branch:** `roadmap/global-mobility-aios-v12`\
+**Slice:** V1.3-D.3 — Governed Context Authority Adapters\
 **Status:** COMPLETE / PASS / SEALED
 
 ## Accepted scope

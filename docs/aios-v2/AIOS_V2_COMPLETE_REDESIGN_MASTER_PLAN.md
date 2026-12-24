@@ -1,10 +1,10 @@
 # AIOS V2 — Complete Product & Frontend Redesign Master Plan
 
-**Document status:** DESIGN / EXECUTION BASELINE  
-**Version:** 1.0  
-**Date:** 2026-09-03  
-**Repository:** `bennet287/global-mobility-aios`  
-**Program:** Global Mobility AIOS  
+**Document status:** DESIGN / EXECUTION BASELINE\
+**Version:** 1.0\
+**Date:** 2026-09-03\
+**Repository:** `bennet287/global-mobility-aios`\
+**Program:** Global Mobility AIOS\
 **Scope:** Whole-product frontend redesign — UI, UX, Living Organization, characters, architectural world, motion, spatial interaction, governance visualization, accessibility, performance, migration, QA, and rollout.
 
 ---

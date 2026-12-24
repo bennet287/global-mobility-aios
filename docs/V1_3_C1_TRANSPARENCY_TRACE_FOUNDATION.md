@@ -1,7 +1,7 @@
 # V1.3-C.1 — Transparency Trace Foundation
 
-**Date:** 2026-08-20  
-**Branch:** `roadmap/global-mobility-aios-v12`  
+**Date:** 2026-08-20\
+**Branch:** `roadmap/global-mobility-aios-v12`\
 **State:** **COMPLETE / PASS / SEALED**
 
 ## Purpose

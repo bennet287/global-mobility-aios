@@ -1,12 +1,12 @@
 # Global Mobility AIOS — Canonical Combined Architecture V1.1
 
-**Date:** 2026-08-21  
-**Status:** CANONICAL ACTIVE ARCHITECTURE REFINEMENT — DOCUMENTATION / DIRECTION ONLY  
+**Date:** 2026-08-21\
+**Status:** CANONICAL ACTIVE ARCHITECTURE REFINEMENT — DOCUMENTATION / DIRECTION ONLY\
 **Canonical integration branch:** `design/aios-v2-complete-redesign`
 **Publication branch context:** `roadmap/global-mobility-aios-v12`
-**Refines:** `GLOBAL_MOBILITY_AIOS_FINAL_COMBINED_ARCHITECTURE_V1.md`  
-**Preserves constitutional source:** `HUMAN_LIKE_AGENT_ORGANIZATION_ARCHITECTURE_V1_3.md`  
-**Runtime effect of this document:** none by itself  
+**Refines:** `GLOBAL_MOBILITY_AIOS_FINAL_COMBINED_ARCHITECTURE_V1.md`\
+**Preserves constitutional source:** `HUMAN_LIKE_AGENT_ORGANIZATION_ARCHITECTURE_V1_3.md`\
+**Runtime effect of this document:** none by itself
 
 > **Global Mobility AIOS is a governed, evidence-grounded, transparent and cost-intelligent high-autonomy digital organization that coordinates persistent AI employees to perform global-mobility work through dynamic Missions, purpose-scoped context, earned capability-specific autonomy, risk-tiered verification, governed execution and Human Owner / Board sovereignty.**
 

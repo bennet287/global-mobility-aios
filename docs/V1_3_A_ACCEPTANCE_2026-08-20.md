@@ -1,8 +1,8 @@
 # V1.3-A Constitutional Contracts — Final Acceptance
 
-**Date:** 2026-08-20  
-**Branch:** `roadmap/global-mobility-aios-v12`  
-**Implementation commit:** `7779c1f8e5d3db2e72e047667774284d7cc5f5af`  
+**Date:** 2026-08-20\
+**Branch:** `roadmap/global-mobility-aios-v12`\
+**Implementation commit:** `7779c1f8e5d3db2e72e047667774284d7cc5f5af`\
 **Status:** **COMPLETE / PASS / SEALED**
 
 ## Scope

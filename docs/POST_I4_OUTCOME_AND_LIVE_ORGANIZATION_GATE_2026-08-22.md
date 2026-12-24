@@ -1,10 +1,10 @@
 # Global Mobility AIOS — Post-I.4 Outcome + Live Organization Gate
 
-**Date:** 2026-08-22  
-**Status:** ACTIVE DEVELOPMENT GATE  
-**Parent checkpoint:** V1.3-I.4 — COMPLETE / PASS / SEALED  
-**I.4 technical candidate:** `46727cd130923f4ede825965cea3a011537a930b`  
-**I.4 Production Proof:** `32560318311` — 4/4 PASS  
+**Date:** 2026-08-22\
+**Status:** ACTIVE DEVELOPMENT GATE\
+**Parent checkpoint:** V1.3-I.4 — COMPLETE / PASS / SEALED\
+**I.4 technical candidate:** `46727cd130923f4ede825965cea3a011537a930b`\
+**I.4 Production Proof:** `32560318311` — 4/4 PASS\
 **Purpose:** convert architectural capability into demonstrated global-mobility usefulness before further major autonomy architecture expansion.
 
 ---

@@ -1,7 +1,7 @@
 # V1.3-D.3 — Governed Context Authority Adapters
 
-**Status:** COMPLETE / PASS / SEALED  
-**Date:** 2026-08-20  
+**Status:** COMPLETE / PASS / SEALED\
+**Date:** 2026-08-20\
 **Branch:** `roadmap/global-mobility-aios-v12`
 
 ## Purpose

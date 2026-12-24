@@ -1,7 +1,7 @@
 # V1.3-B.2 — Governed WorkItem Assignment
 
-**Status:** IMPLEMENTED / CANONICAL CHECKOUT ACCEPTANCE PENDING  
-**Branch:** `roadmap/global-mobility-aios-v12`  
+**Status:** IMPLEMENTED / CANONICAL CHECKOUT ACCEPTANCE PENDING\
+**Branch:** `roadmap/global-mobility-aios-v12`\
 **Date:** 2026-08-20
 
 ## Goal

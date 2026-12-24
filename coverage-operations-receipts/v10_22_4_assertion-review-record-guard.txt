@@ -2,14 +2,14 @@
 FILE: C:\Users\Bennet Allryn\Downloads\global-mobility-aios\global-mobility-aios\apps\api\app\services\initial_rule_assertions.py
 GUARD LINE: 68
     1: from __future__ import annotations
-    2: 
+    2:
     3: import hashlib
     4: import json
     5: from typing import Any, Optional
     6: from uuid import UUID
-    7: 
+    7:
     8: from sqlmodel import Session, select
-    9: 
+    9:
    10: from app.models.domain import (
    11:     InitialRuleAssertion,
    12:     Jurisdiction,
@@ -30,19 +30,19 @@ GUARD LINE: 68
    27: from app.services.audit_log import record_audit
    28: from app.services.jurisdiction_registry import jurisdiction_coverage_receipt
    29: from app.services.official_sources import normalize_country, normalize_domain
-   30: 
-   31: 
+   30:
+   31:
    32: _MIN_PUBLISH_CONFIDENCE = 0.90
-   33: 
-   34: 
+   33:
+   34:
    35: def _dump(value: Any) -> str:
    36:     return json.dumps(value, default=str, sort_keys=True, separators=(",", ":"))
-   37: 
-   38: 
+   37:
+   38:
    39: def _normal(value: str) -> str:
    40:     return " ".join(value.strip().split())
-   41: 
-   42: 
+   41:
+   42:
    43: def _batch_item(
    44:     session: Session,
    45:     *,
@@ -61,8 +61,8 @@ GUARD LINE: 68
    58:     if item is None:
    59:         raise ValueError(f"Coverage evidence batch does not contain jurisdiction {code}")
    60:     return batch, item
-   61: 
-   62: 
+   61:
+   62:
    63: def _approved_item_context(
    64:     session: Session,
    65:     item: JurisdictionCoverageEvidenceBatchItem,
@@ -92,7 +92,7 @@ GUARD LINE: 68
    89:         raise ValueError("Source certification is linked to a different official source")
    90:     if not source.active:
    91:         raise ValueError("Official source is inactive")
-   92: 
+   92:
    93:     snapshot = session.exec(
    94:         select(SourceSnapshot)
    95:         .where(SourceSnapshot.official_source_id == source.id)
@@ -105,8 +105,8 @@ GUARD LINE: 68
   102:     if not snapshot.content_hash or not snapshot.content_text:
   103:         raise ValueError("Baseline snapshot content provenance is incomplete")
   104:     return jurisdiction, source, snapshot
-  105: 
-  106: 
+  105:
+  106:
   107: def _assertion_hash(
   108:     *,
   109:     item: JurisdictionCoverageEvidenceBatchItem,
@@ -130,8 +130,8 @@ GUARD LINE: 68
   127:         "effective_to": payload.effective_to,
   128:     }
   129:     return hashlib.sha256(_dump(canonical).encode("utf-8")).hexdigest()
-  130: 
-  131: 
+  130:
+  131:
   132: def initial_rule_assertion_payload(
   133:     session: Session,
   134:     assertion: InitialRuleAssertion,
@@ -166,7 +166,7 @@ GUARD LINE: 68
   163:             "message": "This is a baseline rule assertion, not a detected source change. Publication requires independent review and a separate explicit action.",
   164:         },
   165:     }
-  166: 
-  167: 
+  166:
+  167:
   168: def list_initial_rule_assertions(
   169:     session: Session,

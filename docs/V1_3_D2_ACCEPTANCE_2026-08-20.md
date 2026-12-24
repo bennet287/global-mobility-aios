@@ -1,8 +1,8 @@
 # Global Mobility AIOS — V1.3-D.2 Acceptance
 
-**Date:** 2026-08-20  
-**Branch:** `roadmap/global-mobility-aios-v12`  
-**Slice:** V1.3-D.2 — Agent Runtime Profile + Employee/Runtime Identity Separation  
+**Date:** 2026-08-20\
+**Branch:** `roadmap/global-mobility-aios-v12`\
+**Slice:** V1.3-D.2 — Agent Runtime Profile + Employee/Runtime Identity Separation\
 **Status:** COMPLETE / PASS / SEALED
 
 ## Accepted scope

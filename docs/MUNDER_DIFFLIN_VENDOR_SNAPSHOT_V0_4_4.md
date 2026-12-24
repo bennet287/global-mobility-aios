@@ -1,12 +1,12 @@
 # Munder Difflin v0.4.4 — Vendored Donor Snapshot
 
-**Date:** 2026-08-20  
-**Status:** Frozen donor source imported for AI-assistant inspection  
-**AIOS branch:** `roadmap/global-mobility-aios-v12`  
-**Vendor path:** `vendor/munder-difflin/v0.4.4/`  
-**Upstream:** `chaitanyagiri/munder-difflin`  
-**Tag:** `v0.4.4`  
-**Upstream commit:** `4b6f8b71ef904a1df908c03430934d1ecda9a744`  
+**Date:** 2026-08-20\
+**Status:** Frozen donor source imported for AI-assistant inspection\
+**AIOS branch:** `roadmap/global-mobility-aios-v12`\
+**Vendor path:** `vendor/munder-difflin/v0.4.4/`\
+**Upstream:** `chaitanyagiri/munder-difflin`\
+**Tag:** `v0.4.4`\
+**Upstream commit:** `4b6f8b71ef904a1df908c03430934d1ecda9a744`\
 **Original uploaded ZIP SHA-256:** `8c7a152873f72a2ddbb2f508a02bfe49903c8feb1ba59d1aaec30befa4b6e82a`
 
 ## Purpose

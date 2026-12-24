@@ -1,10 +1,10 @@
 # Global Mobility AIOS — V1.3 H.2.1 Eligibility Warning Recurrence Guard
 
-**Stage:** V1.3-H.2.1  
-**Status:** COMPLETE / PASS / SEALED  
-**Accepted candidate:** `9e63c358b9692529278595201250c4dc8bb1ff47`  
-**Accepted Production Proof:** GitHub Actions run `32469756908`  
-**Parent accepted baseline:** V1.3-H.1 — COMPLETE / PASS / SEALED  
+**Stage:** V1.3-H.2.1\
+**Status:** COMPLETE / PASS / SEALED\
+**Accepted candidate:** `9e63c358b9692529278595201250c4dc8bb1ff47`\
+**Accepted Production Proof:** GitHub Actions run `32469756908`\
+**Parent accepted baseline:** V1.3-H.1 — COMPLETE / PASS / SEALED\
 **Scope:** `mobility.eligibility` canonical aggregate only
 
 ## 1. Purpose

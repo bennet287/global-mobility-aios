@@ -1,8 +1,8 @@
 # Global Mobility AIOS — Human-Like Agent Organization Architecture V1
 
-**Date:** 2026-08-19  
-**Status:** CANONICAL ARCHITECTURE DIRECTION / IMPLEMENTATION-GATED  
-**Runtime impact of this document:** none  
+**Date:** 2026-08-19\
+**Status:** CANONICAL ARCHITECTURE DIRECTION / IMPLEMENTATION-GATED\
+**Runtime impact of this document:** none\
 **Active product work:** Phase 13.17 owner-led human acceptance remains in progress
 
 ## 1. Purpose

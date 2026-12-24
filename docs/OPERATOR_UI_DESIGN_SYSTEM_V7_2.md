@@ -45,4 +45,3 @@ Run from frontend folder:
 cd apps\web
 npm run build
 ```
-

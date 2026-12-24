@@ -1,8 +1,8 @@
 # AIOS V2 — Phase 1C Component + State Audit
 
-**Status:** COMPLETE — first component/state classification  
-**Audit baseline:** `58fcec31d51d9ec1fba8e86e893721ca5735196d`  
-**Documentation branch:** `docs/aios-v2-master-plan`  
+**Status:** COMPLETE — first component/state classification\
+**Audit baseline:** `58fcec31d51d9ec1fba8e86e893721ca5735196d`\
+**Documentation branch:** `docs/aios-v2-master-plan`\
 **Production mutation:** none
 
 ---

@@ -1,7 +1,7 @@
 # V1.3 I.1 — Capability Autonomy Profile Foundation
 
-**Date:** 2026-08-21  
-**Branch:** `roadmap/global-mobility-aios-v12`  
+**Date:** 2026-08-21\
+**Branch:** `roadmap/global-mobility-aios-v12`\
 **Status:** implementation contract for the first I.1 slice; acceptance remains open until code, migrations, tests, PostgreSQL concurrency proof, and Production Proof agree.
 
 ## Purpose

@@ -1,11 +1,11 @@
 # Global Mobility AIOS — Human-Like High-Autonomy Organization Architecture V1.2
 
-**Date:** 2026-08-19  
-**Status:** CANONICAL ARCHITECTURE DIRECTION / RUNTIME-GOVERNANCE INVARIANTS FROZEN  
-**Supersedes for active direction:** [HUMAN_LIKE_AGENT_ORGANIZATION_ARCHITECTURE_V1_1.md](HUMAN_LIKE_AGENT_ORGANIZATION_ARCHITECTURE_V1_1.md)  
-**Historical predecessor:** [HUMAN_LIKE_AGENT_ORGANIZATION_ARCHITECTURE_V1.md](HUMAN_LIKE_AGENT_ORGANIZATION_ARCHITECTURE_V1.md)  
-**Runtime impact of this document:** none by itself  
-**Delivery posture:** product, human acceptance, Technology Radar work, and controlled agent architecture continue in parallel through bounded slices  
+**Date:** 2026-08-19\
+**Status:** CANONICAL ARCHITECTURE DIRECTION / RUNTIME-GOVERNANCE INVARIANTS FROZEN\
+**Supersedes for active direction:** [HUMAN_LIKE_AGENT_ORGANIZATION_ARCHITECTURE_V1_1.md](HUMAN_LIKE_AGENT_ORGANIZATION_ARCHITECTURE_V1_1.md)\
+**Historical predecessor:** [HUMAN_LIKE_AGENT_ORGANIZATION_ARCHITECTURE_V1.md](HUMAN_LIKE_AGENT_ORGANIZATION_ARCHITECTURE_V1.md)\
+**Runtime impact of this document:** none by itself\
+**Delivery posture:** product, human acceptance, Technology Radar work, and controlled agent architecture continue in parallel through bounded slices
 
 ---
 

@@ -87,4 +87,3 @@ def downgrade() -> None:
     ):
         op.drop_index(f"ix_corporate_accounts_{column}", table_name="corporate_accounts")
     op.drop_table("corporate_accounts")
-

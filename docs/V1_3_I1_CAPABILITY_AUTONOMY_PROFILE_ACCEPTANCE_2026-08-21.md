@@ -1,11 +1,11 @@
 # Global Mobility AIOS — V1.3 I.1 Acceptance Record — 2026-08-21
 
-**Stage:** V1.3-I.1 — Capability-Specific Autonomy Profile + Evidence Foundation  
-**Status:** ACCEPTED / COMPLETE / PASS / SEALED  
-**Accepted technical candidate:** `581df5d99b65f0a7a49ace228ee707b881d508fa`  
-**Accepted Production Proof:** GitHub Actions run `32529241957`  
-**Parent accepted checkpoint:** V1.3-H.2.4 — `e7584b90fc967e828960ae0730a35d8646fba74f`  
-**Parent Production Proof:** run `32500438187`  
+**Stage:** V1.3-I.1 — Capability-Specific Autonomy Profile + Evidence Foundation\
+**Status:** ACCEPTED / COMPLETE / PASS / SEALED\
+**Accepted technical candidate:** `581df5d99b65f0a7a49ace228ee707b881d508fa`\
+**Accepted Production Proof:** GitHub Actions run `32529241957`\
+**Parent accepted checkpoint:** V1.3-H.2.4 — `e7584b90fc967e828960ae0730a35d8646fba74f`\
+**Parent Production Proof:** run `32500438187`\
 **Accepted migration head:** `0078_capability_autonomy_profile_foundation`
 
 ## 1. Acceptance decision

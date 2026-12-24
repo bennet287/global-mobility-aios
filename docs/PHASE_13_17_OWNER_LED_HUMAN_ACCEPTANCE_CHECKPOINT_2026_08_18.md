@@ -1,8 +1,8 @@
 # Phase 13.17 — Owner-Led Human Acceptance Checkpoint
 
-**Date:** 2026-08-18  
-**State:** IN PROGRESS / PAUSED BY EVALUATOR  
-**Baseline under evaluation:** `b8393d0b6bdaf02c958bb151b4909b5b82fd0d09` (`feat: complete integrated role experience acceptance`)  
+**Date:** 2026-08-18\
+**State:** IN PROGRESS / PAUSED BY EVALUATOR\
+**Baseline under evaluation:** `b8393d0b6bdaf02c958bb151b4909b5b82fd0d09` (`feat: complete integrated role experience acceptance`)\
 **Branch:** `roadmap/global-mobility-aios-v11`
 
 ## 1. Evaluation status and limitation

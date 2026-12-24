@@ -1,8 +1,8 @@
 # V1.3-B.1 Minimal Governance Kernel — Canonical Acceptance
 
-**Date:** 2026-08-20  
-**Branch:** `roadmap/global-mobility-aios-v12`  
-**Implementation commit:** `d351ad85f5c3464178b56dd9da6ac5c83090a27a`  
+**Date:** 2026-08-20\
+**Branch:** `roadmap/global-mobility-aios-v12`\
+**Implementation commit:** `d351ad85f5c3464178b56dd9da6ac5c83090a27a`\
 **Disposition:** **COMPLETE / PASS / SEALED AS B.1 FOUNDATION**
 
 ## Purpose

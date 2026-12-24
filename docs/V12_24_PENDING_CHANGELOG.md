@@ -1,6 +1,6 @@
 # Global Mobility AIOS — V12.24 Outcome Evidence + Live Organization Programme
 
-**Date:** 2026-08-22  
+**Date:** 2026-08-22\
 **Status:** DEVELOPMENT PROGRAMME OPEN / OUTCOME BASELINE + J.1 + K.1 ACCEPTED / L NEXT
 
 ## Parent checkpoint

@@ -1,11 +1,11 @@
 # Global Mobility AIOS — V1.3-H.1 Eligibility Immune Circuit Foundation
 
-**Date:** 2026-08-20  
-**Accepted:** 2026-08-21  
-**Branch:** `roadmap/global-mobility-aios-v12`  
-**Status:** ACCEPTED / SEALED  
-**Production Proof Gate:** ACCEPTED / GREEN  
-**Acceptance record:** `docs/V1_3_H1_ACCEPTANCE_2026-08-21.md`  
+**Date:** 2026-08-20\
+**Accepted:** 2026-08-21\
+**Branch:** `roadmap/global-mobility-aios-v12`\
+**Status:** ACCEPTED / SEALED\
+**Production Proof Gate:** ACCEPTED / GREEN\
+**Acceptance record:** `docs/V1_3_H1_ACCEPTANCE_2026-08-21.md`\
 **H.2:** BLOCKED pending required-check enforcement verification
 
 ## Purpose

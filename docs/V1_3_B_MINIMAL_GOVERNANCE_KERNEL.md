@@ -1,9 +1,9 @@
 # V1.3-B.1 — Minimal Governance Kernel Foundation
 
-**Date:** 2026-08-20  
-**Branch:** `roadmap/global-mobility-aios-v12`  
-**Phase:** V1.3-B — Minimal Governance Kernel  
-**Slice:** B.1 — deterministic governance evaluation foundation  
+**Date:** 2026-08-20\
+**Branch:** `roadmap/global-mobility-aios-v12`\
+**Phase:** V1.3-B — Minimal Governance Kernel\
+**Slice:** B.1 — deterministic governance evaluation foundation\
 **Status:** **IMPLEMENTED / ISOLATED FOCUSED TEST PASS / CANONICAL REPOSITORY ACCEPTANCE PENDING**
 
 ## Purpose

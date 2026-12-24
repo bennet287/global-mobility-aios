@@ -1,7 +1,7 @@
 # AIOS V2 — Phase 1F Design Skill Bootstrap
 
-**Status:** FOUNDATION COMPLETE  
-**Branch:** `design/aios-v2-complete-redesign`  
+**Status:** FOUNDATION COMPLETE\
+**Branch:** `design/aios-v2-complete-redesign`\
 **Baseline:** sealed M.9.1 closure `58fcec31d51d9ec1fba8e86e893721ca5735196d`
 
 ## Completed

@@ -1,7 +1,7 @@
 # V1.3-D.1 — Context Broker / ContextBundle Foundation Acceptance
 
-**Date:** 2026-08-20  
-**Branch:** `roadmap/global-mobility-aios-v12`  
+**Date:** 2026-08-20\
+**Branch:** `roadmap/global-mobility-aios-v12`\
 **Status:** COMPLETE / PASS / SEALED
 
 ## Accepted scope

@@ -1,14 +1,14 @@
 # Global Mobility AIOS — V12.18 Acceptance Changelog
 
-**Opened:** 2026-08-20  
-**Accepted:** 2026-08-21  
-**Branch:** `roadmap/global-mobility-aios-v12`  
-**Status:** ACCEPTED / CLOSED  
-**H.1:** ACCEPTED / SEALED  
-**Production Proof Gate:** ACCEPTED / GREEN  
-**Acceptance candidate:** `0b19d61a417de2d372e101d4e132a6a0a6c2a84f`  
-**GitHub Actions run:** `32463849415`  
-**Required-check enforcement:** CONFIGURED / OWNER-CONFIRMED  
+**Opened:** 2026-08-20\
+**Accepted:** 2026-08-21\
+**Branch:** `roadmap/global-mobility-aios-v12`\
+**Status:** ACCEPTED / CLOSED\
+**H.1:** ACCEPTED / SEALED\
+**Production Proof Gate:** ACCEPTED / GREEN\
+**Acceptance candidate:** `0b19d61a417de2d372e101d4e132a6a0a6c2a84f`\
+**GitHub Actions run:** `32463849415`\
+**Required-check enforcement:** CONFIGURED / OWNER-CONFIRMED\
 **H.2:** READY TO BEGIN
 
 This record began as the V12.18 acceptance-pending changelog so implementation work remained visible without being falsely promoted before production proof existed. The production-proof correction is now accepted. Detailed acceptance evidence is preserved in `docs/V1_3_H1_ACCEPTANCE_2026-08-21.md`.

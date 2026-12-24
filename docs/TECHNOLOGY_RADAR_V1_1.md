@@ -1,13 +1,13 @@
 # Global Mobility AIOS — Technology Radar V1.1
 
-**Status:** ACTIVE CANONICAL V1.1 — platform evolution / evaluation / controlled implementation track  
-**Date:** 2026-08-19  
-**Accepted product baseline:** Phase 13.16.10 COMPLETE / PASS at `b8393d0b6bdaf02c958bb151b4909b5b82fd0d09`  
-**Active product slice:** Phase 13.17 — owner-led human acceptance, IN PROGRESS / PAUSED BY EVALUATOR  
-**Platform evolution:** continues in parallel through bounded implementation slices  
-**Current Radar runtime state:** Wave 1 complete; Wave 2 in progress with Docling pilot started  
-**Canonical organization architecture:** [HUMAN_LIKE_AGENT_ORGANIZATION_ARCHITECTURE_V1_2.md](HUMAN_LIKE_AGENT_ORGANIZATION_ARCHITECTURE_V1_2.md)  
-**Architecture predecessor:** [HUMAN_LIKE_AGENT_ORGANIZATION_ARCHITECTURE_V1_1.md](HUMAN_LIKE_AGENT_ORGANIZATION_ARCHITECTURE_V1_1.md)  
+**Status:** ACTIVE CANONICAL V1.1 — platform evolution / evaluation / controlled implementation track\
+**Date:** 2026-08-19\
+**Accepted product baseline:** Phase 13.16.10 COMPLETE / PASS at `b8393d0b6bdaf02c958bb151b4909b5b82fd0d09`\
+**Active product slice:** Phase 13.17 — owner-led human acceptance, IN PROGRESS / PAUSED BY EVALUATOR\
+**Platform evolution:** continues in parallel through bounded implementation slices\
+**Current Radar runtime state:** Wave 1 complete; Wave 2 in progress with Docling pilot started\
+**Canonical organization architecture:** [HUMAN_LIKE_AGENT_ORGANIZATION_ARCHITECTURE_V1_2.md](HUMAN_LIKE_AGENT_ORGANIZATION_ARCHITECTURE_V1_2.md)\
+**Architecture predecessor:** [HUMAN_LIKE_AGENT_ORGANIZATION_ARCHITECTURE_V1_1.md](HUMAN_LIKE_AGENT_ORGANIZATION_ARCHITECTURE_V1_1.md)\
 **Historical Radar predecessor:** [TECHNOLOGY_RADAR_V1.md](TECHNOLOGY_RADAR_V1.md)
 
 Technology Radar V1.1 identifies external/open-source technologies and architecture patterns that can materially strengthen Global Mobility AIOS without allowing third-party frameworks to define AIOS domain semantics, organizational authority, evidence truth, legal status, certification/publication state, or business outcomes.

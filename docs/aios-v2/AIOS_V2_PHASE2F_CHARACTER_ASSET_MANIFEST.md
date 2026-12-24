@@ -1,7 +1,7 @@
 # AIOS V2 — Phase 2F Versioned Character Asset Manifest
 
-**Status:** IMPLEMENTED / CI PROOF PENDING  
-**Branch:** `design/aios-v2-character-asset-manifest`  
+**Status:** IMPLEMENTED / CI PROOF PENDING\
+**Branch:** `design/aios-v2-character-asset-manifest`\
 **Base:** merged AIOS V2 redesign including governed Phase 2E handoff descriptor
 
 ## Purpose

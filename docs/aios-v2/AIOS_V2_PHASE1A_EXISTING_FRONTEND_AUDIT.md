@@ -1,10 +1,10 @@
 # AIOS V2 — Phase 1A Existing Frontend Audit Baseline
 
-**Status:** PASS A COMPLETE — repository/information-architecture/design-debt baseline  
-**Audit date:** 2026-09-03  
-**Read-only product baseline:** `58fcec31d51d9ec1fba8e86e893721ca5735196d`  
-**Baseline branch:** `roadmap/global-mobility-aios-v12`  
-**Documentation branch:** `docs/aios-v2-master-plan`  
+**Status:** PASS A COMPLETE — repository/information-architecture/design-debt baseline\
+**Audit date:** 2026-09-03\
+**Read-only product baseline:** `58fcec31d51d9ec1fba8e86e893721ca5735196d`\
+**Baseline branch:** `roadmap/global-mobility-aios-v12`\
+**Documentation branch:** `docs/aios-v2-master-plan`\
 **Parent master plan:** `docs/aios-v2/AIOS_V2_COMPLETE_REDESIGN_MASTER_PLAN.md`
 
 > This audit is intentionally isolated from the M.9.1 closure branch. It performs no production-code mutation while closure CI is running.
@@ -1145,4 +1145,3 @@ Pass F — AIOS Design Skill                     PENDING
 Production V2 code                              NOT STARTED
 M.9.1 closure branch                            UNTOUCHED BY AUDIT
 ```
-

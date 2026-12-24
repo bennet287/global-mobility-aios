@@ -1,8 +1,8 @@
 # Global Mobility AIOS — Organization Constitutional Contracts V1.3
 
-**Status:** V1.3-A runtime-facing contract checkpoint  
-**Branch:** `roadmap/global-mobility-aios-v12`  
-**Architecture:** `HUMAN_LIKE_AGENT_ORGANIZATION_ARCHITECTURE_V1_3.md`  
+**Status:** V1.3-A runtime-facing contract checkpoint\
+**Branch:** `roadmap/global-mobility-aios-v12`\
+**Architecture:** `HUMAN_LIKE_AGENT_ORGANIZATION_ARCHITECTURE_V1_3.md`\
 **Runtime behavior changed by this document alone:** none
 
 ## 1. Purpose

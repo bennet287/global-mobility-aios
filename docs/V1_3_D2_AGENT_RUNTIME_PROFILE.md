@@ -1,7 +1,7 @@
 # V1.3-D.2 — Agent Runtime Profile + Employee/Runtime Identity Separation
 
-**Date:** 2026-08-20  
-**Branch:** `roadmap/global-mobility-aios-v12`  
+**Date:** 2026-08-20\
+**Branch:** `roadmap/global-mobility-aios-v12`\
 **Status:** COMPLETE / PASS / SEALED
 
 ## Purpose

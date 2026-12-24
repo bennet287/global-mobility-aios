@@ -1,10 +1,10 @@
 # Global Mobility AIOS — Technology Radar V1.2
 
-**Date:** 2026-08-20  
-**Status:** ACTIVE CANONICAL V1.2 — platform evolution / evaluation / controlled adoption track  
-**Accepted product baseline:** Phase 13.16.10 COMPLETE / PASS  
-**Active product stream:** Phase 13.17 IN PROGRESS / PAUSED BY EVALUATOR  
-**Active organization architecture:** `HUMAN_LIKE_AGENT_ORGANIZATION_ARCHITECTURE_V1_3.md` + `GLOBAL_MOBILITY_AIOS_FINAL_COMBINED_ARCHITECTURE_V1.md`  
+**Date:** 2026-08-20\
+**Status:** ACTIVE CANONICAL V1.2 — platform evolution / evaluation / controlled adoption track\
+**Accepted product baseline:** Phase 13.16.10 COMPLETE / PASS\
+**Active product stream:** Phase 13.17 IN PROGRESS / PAUSED BY EVALUATOR\
+**Active organization architecture:** `HUMAN_LIKE_AGENT_ORGANIZATION_ARCHITECTURE_V1_3.md` + `GLOBAL_MOBILITY_AIOS_FINAL_COMBINED_ARCHITECTURE_V1.md`\
 **Historical Radar predecessor:** `TECHNOLOGY_RADAR_V1_1.md`
 
 Technology Radar V1.2 updates the treatment of Munder Difflin after direct architecture comparison against Global Mobility AIOS V1.3.

@@ -1,10 +1,10 @@
 # Global Mobility AIOS — V1.3 H.2 Foundation Closure & I.1 Entry Decision — 2026-08-21
 
-**Status:** ARCHITECTURAL STAGE DECISION — H.2 BOUNDED FOUNDATION CLOSED; I.1 DESIGN ENTRY OPEN  
-**Runtime effect:** none by itself  
-**Latest accepted technical checkpoint:** H.2.4 `e7584b90fc967e828960ae0730a35d8646fba74f`  
-**Latest accepted H.2 refinement:** `25b19728e7dc35f3f0450f6ae839fa57fe36c1e4` — Production Proof `32505228943`  
-**Canonical architecture:** `GLOBAL_MOBILITY_AIOS_COMBINED_ARCHITECTURE_V1_1.md`  
+**Status:** ARCHITECTURAL STAGE DECISION — H.2 BOUNDED FOUNDATION CLOSED; I.1 DESIGN ENTRY OPEN\
+**Runtime effect:** none by itself\
+**Latest accepted technical checkpoint:** H.2.4 `e7584b90fc967e828960ae0730a35d8646fba74f`\
+**Latest accepted H.2 refinement:** `25b19728e7dc35f3f0450f6ae839fa57fe36c1e4` — Production Proof `32505228943`\
+**Canonical architecture:** `GLOBAL_MOBILITY_AIOS_COMBINED_ARCHITECTURE_V1_1.md`
 
 ---
 

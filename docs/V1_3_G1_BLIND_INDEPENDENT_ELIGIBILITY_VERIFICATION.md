@@ -1,7 +1,7 @@
 # Global Mobility AIOS — V1.3-G.1 Blind Independent Eligibility Verification
 
-**Date:** 2026-08-20  
-**Branch:** `roadmap/global-mobility-aios-v12`  
+**Date:** 2026-08-20\
+**Branch:** `roadmap/global-mobility-aios-v12`\
 **Status:** IMPLEMENTED / CANONICAL ACCEPTANCE PENDING
 
 ## Purpose

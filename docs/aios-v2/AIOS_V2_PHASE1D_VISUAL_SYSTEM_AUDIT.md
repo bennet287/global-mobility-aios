@@ -1,8 +1,8 @@
 # AIOS V2 — Phase 1D Visual-System Audit
 
-**Status:** COMPLETE — measured visual-system baseline  
-**Audit baseline:** `58fcec31d51d9ec1fba8e86e893721ca5735196d`  
-**Documentation branch:** `docs/aios-v2-master-plan`  
+**Status:** COMPLETE — measured visual-system baseline\
+**Audit baseline:** `58fcec31d51d9ec1fba8e86e893721ca5735196d`\
+**Documentation branch:** `docs/aios-v2-master-plan`\
 **Production mutation:** none
 
 ---

@@ -1,13 +1,13 @@
 # Global Mobility AIOS — V1.3-H.1 Production Proof Gate
 
-**Date:** 2026-08-20  
-**Accepted:** 2026-08-21  
-**Branch:** `roadmap/global-mobility-aios-v12`  
-**Status:** ACCEPTED / GREEN  
-**Acceptance candidate:** `0b19d61a417de2d372e101d4e132a6a0a6c2a84f`  
-**GitHub Actions run:** `32463849415`  
-**H.1 seal:** ACCEPTED / SEALED  
-**Required-check enforcement:** CONFIGURED / OWNER-CONFIRMED  
+**Date:** 2026-08-20\
+**Accepted:** 2026-08-21\
+**Branch:** `roadmap/global-mobility-aios-v12`\
+**Status:** ACCEPTED / GREEN\
+**Acceptance candidate:** `0b19d61a417de2d372e101d4e132a6a0a6c2a84f`\
+**GitHub Actions run:** `32463849415`\
+**H.1 seal:** ACCEPTED / SEALED\
+**Required-check enforcement:** CONFIGURED / OWNER-CONFIRMED\
 **H.2:** READY TO BEGIN
 
 ## 1. Why this gate exists

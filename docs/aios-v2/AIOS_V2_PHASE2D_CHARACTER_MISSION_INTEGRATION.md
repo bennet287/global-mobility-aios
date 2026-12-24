@@ -1,8 +1,8 @@
 # AIOS V2 — Phase 2D Character × Mission Room Integration
 
-**Status:** IMPLEMENTED / CI PROOF PENDING  
-**Branch:** `design/aios-v2-character-mission-integration`  
-**Stacked Mission Room head:** `46fc01c31c5e7ac0813360558bc5c4c5fbe510aa`  
+**Status:** IMPLEMENTED / CI PROOF PENDING\
+**Branch:** `design/aios-v2-character-mission-integration`\
+**Stacked Mission Room head:** `46fc01c31c5e7ac0813360558bc5c4c5fbe510aa`\
 **Accepted Character Registry head copied for integration:** `e77766fc63e17d5776b8a4bd5d55d25b20d1ea99`
 
 ## Purpose

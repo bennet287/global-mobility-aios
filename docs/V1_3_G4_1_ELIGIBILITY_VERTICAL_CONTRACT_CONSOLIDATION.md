@@ -1,8 +1,8 @@
 # Global Mobility AIOS — V1.3-G.4.1 Eligibility Vertical Contract Consolidation
 
-**Date:** 2026-08-20  
-**Branch:** `roadmap/global-mobility-aios-v12`  
-**Accepted implementation head:** `65ed83270389d5de88d917c5562077c1fbf9c8de`  
+**Date:** 2026-08-20\
+**Branch:** `roadmap/global-mobility-aios-v12`\
+**Accepted implementation head:** `65ed83270389d5de88d917c5562077c1fbf9c8de`\
 **Status:** COMPLETE / PASS / SEALED
 
 ## Purpose

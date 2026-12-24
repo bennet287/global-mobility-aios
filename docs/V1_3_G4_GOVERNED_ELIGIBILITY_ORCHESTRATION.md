@@ -1,8 +1,8 @@
 # Global Mobility AIOS — V1.3-G.4 Governed Eligibility Orchestration
 
-**Date:** 2026-08-20  
-**Branch:** `roadmap/global-mobility-aios-v12`  
-**Accepted implementation head:** `9ffd677e89473a9a495bc6a01fdfd80a2d9784e9`  
+**Date:** 2026-08-20\
+**Branch:** `roadmap/global-mobility-aios-v12`\
+**Accepted implementation head:** `9ffd677e89473a9a495bc6a01fdfd80a2d9784e9`\
 **Status:** COMPLETE / PASS / SEALED
 
 ## Purpose
