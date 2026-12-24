@@ -4,9 +4,11 @@ import json
 import os
 import subprocess
 import sys
+import tarfile
 from uuid import uuid4
 from pathlib import Path
 
+import pytest
 from sqlalchemy import (
     CheckConstraint,
     Column,
@@ -20,6 +22,8 @@ from sqlalchemy import (
     inspect,
     text,
 )
+from sqlalchemy.engine import make_url
+from sqlalchemy.schema import CreateSchema, DropSchema
 from sqlmodel import SQLModel
 
 from app.core.db import register_models
@@ -199,6 +203,92 @@ def test_fresh_database_upgrades_to_current_schema(tmp_path: Path) -> None:
         assert position_indexes["ux_organization_positions_active_position_key"].get("unique") in {True, 1}
         for table in durable_tables:
             assert connection.execute(text(f"SELECT count(*) FROM {table}")).scalar_one() == 0
+
+
+def test_populated_mvp_postgres_upgrade(tmp_path: Path) -> None:
+    """Recreate the original dynamic baseline and upgrade synthetic rows without stamping."""
+    database_url = os.environ.get("GMAI_TEST_DATABASE_URL")
+    if not database_url:
+        pytest.skip("Isolated PostgreSQL lane only")
+    url = make_url(database_url)
+    assert url.get_backend_name() == "postgresql" and not url.query
+    assert url.host == "127.0.0.1" and url.database == "global_mobility_aios_test"
+
+    # The old 0001 called create_all(). Use the last model set before 0002,
+    # otherwise it would already include the tables and columns added by 0002/3.
+    archive = tmp_path / "mvp.tar"
+    subprocess.run(
+        ["git", "archive", "-o", str(archive), "031586815c4854dcff04403d3f2d4fb5a1f58bfa",
+         "alembic.ini", "apps/api/alembic", "apps/api/app/core", "apps/api/app/models",
+         "apps/api/app/__init__.py"],
+        cwd=ROOT, check=True, timeout=30,
+    )
+    with tarfile.open(archive) as source:
+        source.extractall(tmp_path, filter="data")
+
+    schema = f"mvp_{uuid4().hex}"
+    options = f"-csearch_path={schema}"
+    env = {**os.environ, "DATABASE_URL": database_url, "PGOPTIONS": options}
+    env.pop("PYTHONPATH", None)
+    admin = create_engine(url)
+    engine = create_engine(url, connect_args={"options": options})
+
+    def run(*args: str, root: Path = ROOT) -> None:
+        subprocess.run(
+            [sys.executable, *args], cwd=root, env=env, check=True,
+            timeout=ALEMBIC_CHAIN_TIMEOUT_SECONDS,
+        )
+
+    def snapshot() -> dict:
+        with engine.connect() as conn:
+            return {
+                table: dict(conn.execute(text(f"SELECT * FROM {table}")).mappings().one())
+                for table in ("leads", "documents", "agent_runs")
+            }
+
+    with admin.begin() as conn:
+        conn.execute(CreateSchema(schema))
+    try:
+        with engine.connect() as conn:
+            assert conn.scalar(text("SELECT current_schema()")) == schema
+        run("-m", "alembic", "upgrade", "head", root=tmp_path)
+        run("-m", "alembic", "current")
+        lead_id = uuid4()
+        with engine.begin() as conn:
+            assert conn.scalar(text("SELECT version_num FROM alembic_version")) == "0001_mvp1_baseline"
+            assert inspect(conn).get_columns("alembic_version")[0]["type"].length == 32
+            conn.execute(text(
+                "INSERT INTO leads (id, full_name, source, intent, status, created_at, updated_at) "
+                "VALUES (:id, 'Synthetic MVP', 'fixture', 'visa', 'new', now(), now())"
+            ), {"id": lead_id})
+
+        run("-m", "alembic", "upgrade", "0003_document_upload_minio")
+        with engine.begin() as conn:
+            assert conn.scalar(text("SELECT version_num FROM alembic_version")) == "0003_document_upload_minio"
+            assert inspect(conn).get_columns("alembic_version")[0]["type"].length == 128
+            assert conn.scalar(text("SELECT id FROM leads")) == lead_id
+            conn.execute(text(
+                "INSERT INTO documents (id, lead_id, document_type, filename, storage_provider, "
+                "file_size_bytes, status, created_at) "
+                "VALUES (:id, :lead, 'passport', 'fixture.pdf', 'minio', 123, 'received', now())"
+            ), {"id": uuid4(), "lead": lead_id})
+            conn.execute(text(
+                "INSERT INTO agent_runs (id, lead_id, agent_name, task, status, output_json, created_at) "
+                "VALUES (:id, :lead, 'fixture', 'preserve', 'completed', '{}', now())"
+            ), {"id": uuid4(), "lead": lead_id})
+
+        before = snapshot()
+        run("-m", "alembic", "upgrade", "head")
+        run("scripts/check_database_migrations.py")
+        after = snapshot()
+        assert after["leads"]["id"] == after["documents"]["lead_id"] == after["agent_runs"]["lead_id"]
+        for table, row in before.items():
+            assert {key: after[table][key] for key in row} == row
+    finally:
+        engine.dispose()
+        with admin.begin() as conn:
+            conn.execute(DropSchema(schema, cascade=True))
+        admin.dispose()
 
 
 def test_provider_call_migration_preserves_existing_agent_run_evidence(tmp_path: Path) -> None:

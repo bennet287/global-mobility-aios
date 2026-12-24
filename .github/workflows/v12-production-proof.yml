@@ -310,6 +310,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0  # The upgrade test reads the original MVP schema from Git.
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -331,6 +332,9 @@ jobs:
 
       - name: Verify PostgreSQL migration and physical schema contract
         run: python scripts/check_database_migrations.py
+
+      - name: Rehearse the populated MVP database upgrade on PostgreSQL
+        run: python -m pytest -v apps/api/tests/test_fresh_database_migrations.py::test_populated_mvp_postgres_upgrade
 
       - name: Verify database-password probe against isolated PostgreSQL role
         run: python -m pytest -q apps/api/tests/test_database_password_probe.py

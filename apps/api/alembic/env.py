@@ -1,7 +1,7 @@
 from logging.config import fileConfig
 
 from alembic import context
-from sqlalchemy import engine_from_config, inspect, pool, text
+from sqlalchemy import VARCHAR, Connection, engine_from_config, inspect, pool, text
 from sqlmodel import SQLModel
 
 from app.core.config import settings
@@ -34,6 +34,27 @@ def run_migrations_offline() -> None:
     with context.begin_transaction():
         context.run_migrations()
 
+def _widen_legacy_version_column(connection: Connection) -> None:
+    # Only migration commands supply a single destination. Read-only commands
+    # have none and stamp supplies a tuple. Never narrow a wider column.
+    if connection.dialect.name != "postgresql":
+        return
+    if not isinstance(context.get_context().opts.get("destination_rev"), str):
+        return
+    version_type = next(
+        col["type"] for col in inspect(connection).get_columns("alembic_version")
+        if col["name"] == "version_num"
+    )
+    if not isinstance(version_type, VARCHAR) or version_type.length is None:
+        return
+    if version_type.length < 128 and any(
+        len(rev.revision) > version_type.length for rev in context.script.walk_revisions()
+    ):
+        connection.execute(text(
+            "ALTER TABLE alembic_version ALTER COLUMN version_num TYPE VARCHAR(128)"
+        ))
+
+
 def run_migrations_online() -> None:
     connectable = engine_from_config(
         config.get_section(config.config_ini_section, {}),
@@ -41,10 +62,7 @@ def run_migrations_online() -> None:
         poolclass=pool.NullPool,
     )
 
-    # Alembic defaults version_num to VARCHAR(32), but this repository has one
-    # historical revision identifier with 33 characters. Pre-creating the
-    # table keeps the published revision chain intact on strict databases such
-    # as PostgreSQL while remaining compatible with SQLite.
+    # Published revision IDs exceed Alembic's default VARCHAR(32) from 0002.
     with connectable.begin() as connection:
         if not inspect(connection).has_table("alembic_version"):
             connection.execute(text(
@@ -63,6 +81,7 @@ def run_migrations_online() -> None:
         )
 
         with context.begin_transaction():
+            _widen_legacy_version_column(connection)
             context.run_migrations()
 
 if context.is_offline_mode():
