@@ -160,6 +160,19 @@ for (const width of [1280, 390]) {
 
       for (const item of operatorRoutes) await expect(nav.getByLabel(item.label, { exact: true })).toBeVisible();
 
+      if (route.label === "Work") {
+        const copy = await main.locator(".command-copy").boundingBox();
+        const pulse = await main.locator(".system-canvas").boundingBox();
+        expect(copy).not.toBeNull();
+        expect(pulse).not.toBeNull();
+        if (width === 390) {
+          expect(copy!.y + copy!.height).toBeLessThanOrEqual(pulse!.y);
+        } else {
+          expect(copy!.width).toBeGreaterThan(pulse!.width);
+          expect(copy!.x + copy!.width).toBeLessThanOrEqual(pulse!.x);
+        }
+      }
+
       if (route.label === "Profiles") {
         await expect(page.getByRole("heading", { name: "Alex Morgan" })).toBeVisible();
         await expect(page.getByText("92%", { exact: true })).toBeVisible();

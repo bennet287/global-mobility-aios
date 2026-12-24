@@ -110,6 +110,11 @@ test("Mobility My Case authenticated workspace converges all five destinations",
   await page.goto("/portal?token=gmai_portal_convergence", { waitUntil: "networkidle" });
 
   await expect(page.getByRole("heading", { name: /Welcome back/i })).toBeVisible();
+  const portal = page.locator(".client-portal");
+  const foreground = await portal.evaluate((el) => getComputedStyle(el).color);
+  for (const selector of ["h1", ".portal-eyebrow", "p", ".portal-next-action span", ".portal-next-action strong", ".portal-next-action small"]) {
+    await expect(portal.locator(".portal-hero").locator(selector)).toHaveCSS("color", foreground);
+  }
   const navigation = page.getByRole("navigation", { name: "My Case workspace navigation" });
   await expect(navigation).toBeVisible();
   await expect(navigation.getByRole("link", { name: "Overview" })).toHaveAttribute("href", "/my-mobility");

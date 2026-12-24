@@ -37,6 +37,8 @@
 
 .workContent :global(.command-copy) {
   display: flex;
+  width: auto;
+  align-self: stretch;
   flex-direction: column;
   justify-content: center;
   min-height: 330px;
@@ -83,7 +85,12 @@
   border-radius: 10px;
 }
 
-.workContent :global(.system-canvas) { min-width: 0; }
+.workContent :global(.system-canvas) {
+  position: static;
+  width: auto;
+  min-width: 0;
+  transform: none;
+}
 
 .workContent :global(.system-panel) {
   display: grid;
