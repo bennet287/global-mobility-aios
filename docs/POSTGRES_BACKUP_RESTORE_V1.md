@@ -136,9 +136,9 @@ The tests cover backup/manifest creation, partial cleanup, post-dump metadata fa
 On pull requests into `main`, the V12 rollback and recovery job runs `apps/api/tests/test_release_rollback_rehearsal.py` on a disposable runner. It builds the exact PR head and a pinned ancestor with the existing release helper and verifies their image labels. The ancestor is a test fixture. It carries no production rollback approval and may share defects with the candidate.
 
 1. Start PostgreSQL 16 and Redis on an internal network. Migrate once to the candidate head and insert a synthetic lead, document and agent run.
-2. Start the candidate API, web app, worker and scheduler. Check their image identities, health or process status and database compatibility.
+2. Start the candidate API, web app, worker and scheduler. Check image identities, health or process status and database compatibility. Require a Celery ping and compare the installed Celery, Kombu and Redis client versions to each image's constraints.
 3. Use the existing backup and restore functions. In addition to the CLI checks, the test inspects network isolation and compares every field and relationship in the three restored rows before a receipt can be issued.
-4. Switch only the four application services to the ancestor, then return to the original candidate images. Repeat the checks at each switch. The PostgreSQL and Redis containers must keep their identities and start times. The revision and linked records must remain unchanged.
+4. Switch only the four application services to the ancestor, then return to the original candidate images even if the rollback check fails. Repeat the checks at each switch. The PostgreSQL and Redis containers must keep their identities and start times. The revision, linked records and a synthetic Redis key must remain unchanged.
 
 After cleanup, the job uploads only the synthetic restore receipt for seven days. The job log ties its dump digest to the tested commits and image IDs. A failure at any stage prevents upload.
 

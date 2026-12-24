@@ -149,10 +149,19 @@ def test_release_rollback_and_recovery(tmp_path: Path, monkeypatch: pytest.Monke
             observed[key] = image
         assert "pong" in _read(*compose, "exec", "-T", "worker", "celery", "-A", "app.core.celery_app",
                                "inspect", "ping", "--timeout=8")
+        versions = _read(
+            "docker", "exec", container("worker"), "python", "-c",
+            "from importlib.metadata import version; "
+            "print(' '.join(name + '==' + version(name) for name in ('celery', 'kombu', 'redis')))",
+        )
+        pins = _read("docker", "exec", container("worker"), "cat", "/app/constraints.txt")
+        assert set(versions.split()) <= set(pins.splitlines())
+        print(f"{phase} worker responded with {versions}", flush=True)
         assert "beat" in _read("docker", "exec", container("beat"), "cat", "/proc/1/cmdline").split("\0")
         probe = host._probe_database_in_container(container("api"))
         assert probe.schema_revision == revision and probe.stable_leads_count == 1
         assert retained() == original_services
+        assert _read(*compose, "exec", "-T", "redis", "redis-cli", "GET", "rehearsal:sentinel") == candidate
         assert _rows(pg, "fixture", "fixture") == expected
         print(f"{phase} at {revision}, retained services and linked rows verified, images {observed}", flush=True)
         return observed
@@ -161,10 +170,19 @@ def test_release_rollback_and_recovery(tmp_path: Path, monkeypatch: pytest.Monke
         assert _read("docker", "inspect", "-f", "{{.HostConfig.NetworkMode}}", cid) == "none"
         assert _rows(cid, user, db) == expected
 
+    def report_failure() -> None:
+        # Only the disposable project is in scope. Never dump settings or the container environment.
+        diagnostics = subprocess.run(
+            [*compose, "logs", "--no-color", "--tail", "60", *APPS],
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=30, check=False,
+        )
+        print(diagnostics.stdout.replace(password, "[redacted]"), flush=True)
+
     configure(current)
     try:
         _read(*compose, "up", "-d", "--wait", "--wait-timeout", "90", "postgres", "redis")
         original_services = retained()
+        assert _read(*compose, "exec", "-T", "redis", "redis-cli", "SET", "rehearsal:sentinel", candidate) == "OK"
         pg = container("postgres")
         # Migrate exactly once with the candidate. A switch may never run migrations.
         _read(*compose, "run", "--rm", "--no-deps", "--pull", "never", "api-migrate")
@@ -181,16 +199,16 @@ def test_release_rollback_and_recovery(tmp_path: Path, monkeypatch: pytest.Monke
         assert restored["sha256"] == recovery._sha256(dump)
         print(f"Isolated restore verified at {revision} with {restored['restored_public_table_count']} public tables, "
               f"dump SHA-256 {restored['sha256']}", flush=True)
-        earlier = switch(previous, "rollback")
-        assert all(earlier[key] != baseline[key] for key in APPS)
-        assert switch(current, "restored candidate") == baseline
+        try:
+            earlier = switch(previous, "rollback")
+            assert all(earlier[key] != baseline[key] for key in APPS)
+        except Exception:
+            report_failure()
+            raise
+        finally:
+            assert switch(current, "restored candidate") == baseline
     except Exception:
-        # Only the disposable project is in scope. Never dump settings or the container environment.
-        diagnostics = subprocess.run(
-            [*compose, "logs", "--no-color", "--tail", "60", *APPS],
-            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=30, check=False,
-        )
-        print(diagnostics.stdout.replace(password, "[redacted]"), flush=True)
+        report_failure()
         raise
     finally:
         _read(*compose, "down", "--volumes", "--timeout", "10")

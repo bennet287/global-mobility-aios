@@ -390,7 +390,7 @@ jobs:
         env:
           AIOS_TEST_CANDIDATE_SHA: ${{ github.event.pull_request.head.sha }}
           # Reviewed test fixture only. Never select a live rollback release here.
-          AIOS_TEST_ROLLBACK_SHA: fa21ced7ed51c031b3db457d0f5c1c69a9e10147
+          AIOS_TEST_ROLLBACK_SHA: 2a61d228fb410bab6032cf5ad1fec5251b4601a8
         run: python -m pytest -v -s apps/api/tests/test_release_rollback_rehearsal.py
       - name: Preserve only the synthetic restore receipt
         uses: actions/upload-artifact@v4
