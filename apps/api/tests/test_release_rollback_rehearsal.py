@@ -121,8 +121,14 @@ def test_release_rollback_and_recovery(tmp_path: Path, monkeypatch: pytest.Monke
         compose_file.write_text(json.dumps({"services": services, "networks": {"default": {"internal": True}}}))
 
     def container(service: str) -> str:
-        value = _read("docker", "inspect", "-f", "{{.Id}}", _read(*compose, "ps", "-q", service))
-        assert re.fullmatch("[0-9a-f]{64}", value)
+        # Compose can report a service without a health check ready before
+        # its process finishes importing. Include exited containers here.
+        cid = _read(*compose, "ps", "--all", "-q", service)
+        assert re.fullmatch("[0-9a-f]{12,64}", cid), f"Expected one {service} container"
+        value, state, code = _read(
+            "docker", "inspect", "-f", "{{.Id}} {{.State.Status}} {{.State.ExitCode}}", cid,
+        ).split()
+        assert state == "running", f"{service} is {state} (exit {code})"
         return value
 
     def retained() -> list[str]:
@@ -178,6 +184,14 @@ def test_release_rollback_and_recovery(tmp_path: Path, monkeypatch: pytest.Monke
         earlier = switch(previous, "rollback")
         assert all(earlier[key] != baseline[key] for key in APPS)
         assert switch(current, "restored candidate") == baseline
+    except Exception:
+        # Only the disposable project is in scope. Never dump settings or the container environment.
+        diagnostics = subprocess.run(
+            [*compose, "logs", "--no-color", "--tail", "60", *APPS],
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=30, check=False,
+        )
+        print(diagnostics.stdout.replace(password, "[redacted]"), flush=True)
+        raise
     finally:
         _read(*compose, "down", "--volumes", "--timeout", "10")
 
