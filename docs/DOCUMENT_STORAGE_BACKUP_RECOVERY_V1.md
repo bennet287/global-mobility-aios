@@ -32,9 +32,30 @@ Record separately in the protected operations evidence store: deployed commit/im
 2. Create and freeze the pre-backup manifest from synthetic proof objects already present in the source bucket. Record its SHA-256 digest.
 3. Execute the documented backup mechanism for the actual object-store provider. Capture the provider's immutable backup/version/snapshot identifier and timestamps. If the provider cannot produce a restorable backup or equivalent independently recoverable copy, the gate is blocked.
 4. Restore that backup to a **separate private recovery target**. Do not point the verifier at the live source bucket. Configure a one-off API container with the same backend type and recovery target bucket identity, using recovery-scoped credentials/instance identity.
-5. Make the private manifest/receipt directory available to that one-off container through an operator-controlled private mount, then run `python -m app.services.document_storage_recovery --manifest <private-manifest-path> --receipt <private-receipt-path>`. Do not add the evidence directory to the application image or Git.
+5. Make the private manifest and receipt directories available to that one-off container through operator-controlled mounts. Use the command below with the independently recorded digest and bucket names. Keep the evidence out of the application image and Git.
 6. Require exit code 0 and `passed: true`. Independently verify the recovery target remains private and satisfies the backend's encryption/storage controls. Then destroy or quarantine the recovery target according to the provider procedure.
 7. Only after the complete drill passes may the operator set `DOCUMENT_STORAGE_BACKUP_STRATEGY` to the concrete provider procedure identifier and `DOCUMENT_STORAGE_RECOVERY_TESTED_AT` to the actual UTC drill timestamp. Those settings remain declarations; retain the manifest, receipt, provider backup/restore evidence, privacy/encryption checks, and target identity as the authoritative evidence bundle.
+
+## Verify the restored objects
+
+The CLI now requires three additional inputs. Retrieve the digest from the protected record made before backup. Recomputing it from the supplied file at verification time defeats the comparison. Use distinct source and recovery bucket names for this check.
+
+```sh
+python -m app.services.document_storage_recovery \
+  --manifest "$PRIVATE_MANIFEST" --manifest-sha256 "$FROZEN_MANIFEST_SHA256" \
+  --source-bucket "$ORIGINAL_BUCKET" --recovery-bucket "$EXPECTED_RECOVERY_BUCKET" \
+  --receipt "$NEW_PRIVATE_RECEIPT"
+```
+
+The verifier checks the digest over the exact manifest bytes before parsing them. It rejects duplicate JSON fields and requires a nonempty manifest ID. Before reading any object it compares the requested recovery bucket with the configured MinIO or OCI bucket and rejects a matching source name. Independently confirm the provider, endpoint, account or namespace and backup provenance. Bucket names alone cannot establish those identities.
+
+Use a fresh receipt path for each attempt. The CLI refuses to overwrite an existing file. Check both exit status and the new receipt. A content mismatch can produce a failed receipt. An invalid manifest, missing object or provider error exits unsuccessfully without issuing a success receipt. Calling `verify_recovered_objects` directly checks object contents only.
+
+## Isolated CI rehearsal
+
+The V12 rollback job uses the candidate API image with two successive disposable MinIO servers, each on an isolated loopback network. It freezes a manifest before reading the synthetic object into a backup and removes the original server and volume. The separate target must fail verification while empty. The job restores the saved bytes using the key from the independently restored PostgreSQL row and compares the key, size and digest to both the manifest and the recovered row.
+
+Only the two synthetic JSON receipts are uploaded after the full rehearsal and cleanup succeed. The temporary backup, manifest and credentials stay on the runner. This checks an application-level copy in test mode. It provides no live evidence for provider snapshots, OCI, production encryption, privacy, retention or recovery times. Never populate production recovery settings from a CI receipt.
 
 ## Failure handling
 

@@ -386,17 +386,19 @@ jobs:
             apps/api/constraints.txt
       - name: Install constrained API dependencies
         run: python -m pip install -r apps/api/requirements.txt -c apps/api/constraints.txt
-      - name: Rehearse a retained-schema switch and an isolated restore
+      - name: Rehearse a retained-schema switch and linked database and document recovery
         env:
           AIOS_TEST_CANDIDATE_SHA: ${{ github.event.pull_request.head.sha }}
           # Reviewed test fixture only. Never select a live rollback release here.
           AIOS_TEST_ROLLBACK_SHA: 2a61d228fb410bab6032cf5ad1fec5251b4601a8
         run: python -m pytest -v -s apps/api/tests/test_release_rollback_rehearsal.py
-      - name: Preserve only the synthetic restore receipt
+      - name: Preserve only the two synthetic recovery receipts
         uses: actions/upload-artifact@v4
         with:
           name: isolated-recovery-${{ github.event.pull_request.head.sha }}
-          path: ${{ runner.temp }}/aios-recovery/*.restore-verification-*.json
+          path: |
+            ${{ runner.temp }}/aios-recovery/*.restore-verification-*.json
+            ${{ runner.temp }}/aios-recovery/document-recovery.json
           if-no-files-found: error
           retention-days: 7
 

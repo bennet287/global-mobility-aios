@@ -1,18 +1,22 @@
 """Disposable CI rehearsal. No host configuration, deployment run or live gate receipts."""
 from __future__ import annotations
 
+import base64
 import json
 import os
 import re
 import secrets
 import shutil
 import subprocess
+from contextlib import contextmanager
 from pathlib import Path
 from uuid import uuid4
 
 import pytest
 from alembic.script import ScriptDirectory
 
+from app.services import document_storage_recovery as documents
+from app.services.document_storage import sha256_hex
 from scripts import phase22_target_host_acceptance as host
 from scripts import postgres_backup_restore as recovery
 from scripts import production_release_identity as release
@@ -20,12 +24,18 @@ from scripts import production_release_identity as release
 
 ROOT = Path(__file__).resolve().parents[3]
 APPS = ("api", "web", "worker", "beat")
+# Disposable AMD64 server for this test only. No published ports or host mounts.
+MINIO_IMAGE = "minio/minio@sha256:e08497cde44985e0c36cacd391c9723831293d789d569cc967685f2fe17a7463"
+SOURCE = "rehearsal-original"
+TARGET = "rehearsal-recovered"
 SEED = """
 BEGIN;
 INSERT INTO leads (id, full_name, source, intent, status, created_at, updated_at)
 VALUES ('00000000-0000-4000-8000-000000000001', 'Synthetic recovery', 'fixture', 'visa', 'new', now(), now());
-INSERT INTO documents (id, lead_id, document_type, filename, status, created_at, updated_at)
-SELECT '00000000-0000-4000-8000-000000000002', id, 'fixture', 'synthetic.txt', 'received', now(), now() FROM leads;
+INSERT INTO documents (id, lead_id, document_type, filename, status, storage_provider, storage_key,
+                       file_hash, file_size_bytes, created_at, updated_at)
+SELECT '00000000-0000-4000-8000-000000000002', id, 'fixture', 'synthetic.txt', 'received', 'minio',
+       :'doc_key', :'doc_hash', :'doc_size', now(), now() FROM leads;
 INSERT INTO agent_runs (id, lead_id, agent_name, task, status, output_json, created_at)
 SELECT '00000000-0000-4000-8000-000000000003', id, 'fixture', 'recovery', 'completed', '{}', now() FROM leads;
 COMMIT;
@@ -41,6 +51,103 @@ SELECT json_build_array(
 
 def _read(*command: str, **kwargs) -> str:
     return subprocess.check_output(command, text=True, timeout=180, **kwargs).strip()
+
+
+@contextmanager
+def _isolated_store(api_image: str, bucket: str):
+    """Run the release's storage adapter on the disposable server's loopback only."""
+    user, secret = secrets.token_hex(8), secrets.token_hex(24)
+    server = _read(
+        "docker", "run", "-d", "--network", "none", "-e", "MINIO_ROOT_USER", "-e", "MINIO_ROOT_PASSWORD",
+        MINIO_IMAGE, "server", "/data",
+        env={**os.environ, "MINIO_ROOT_USER": user, "MINIO_ROOT_PASSWORD": secret},
+    )
+
+    def run(*args, input="", stderr=None):
+        return _read(
+            "docker", "run", "--rm", "-i", "--pull", "never", "--network", f"container:{server}",
+            "-e", "APP_ENV=test", "-e", "DOCUMENT_STORAGE_BACKEND=minio", "-e", "MINIO_ENDPOINT=127.0.0.1:9000",
+            "-e", "MINIO_ACCESS_KEY", "-e", "MINIO_SECRET_KEY", "-e", f"MINIO_BUCKET_DOCUMENTS={bucket}",
+            "-e", "MINIO_SERVER_SIDE_ENCRYPTION=false", "-e", "MINIO_AUTO_CREATE_BUCKET=false",
+            api_image, *args, input=input, stderr=stderr,
+            env={**os.environ, "MINIO_ACCESS_KEY": user, "MINIO_SECRET_KEY": secret},
+        )
+
+    try:
+        assert _read("docker", "inspect", "-f", "{{.HostConfig.NetworkMode}}", server) == "none"
+        run("python", "-c", """
+import time, urllib.request
+from app.services.document_storage import _minio_client, settings
+for attempt in range(60):
+    try:
+        with urllib.request.urlopen("http://127.0.0.1:9000/minio/health/ready", timeout=1):
+            break
+    except OSError:
+        time.sleep(0.5)
+else:
+    raise RuntimeError("Isolated object store did not start")
+_minio_client().make_bucket(settings.minio_bucket_documents)
+""")
+        yield run
+    finally:
+        _read("docker", "rm", "-f", "-v", server)
+
+
+def _backup_document(image: str, directory: Path) -> tuple[dict, str]:
+    with _isolated_store(image, SOURCE) as run:
+        item = json.loads(run("python", "-c", """
+import json, secrets
+from app.services.document_storage import document_storage_client
+record = document_storage_client().put_document(
+    content=secrets.token_hex(64).encode(), lead_id="00000000-0000-4000-8000-000000000001",
+    document_type="fixture", filename="synthetic.txt", mime_type="text/plain")
+print(json.dumps(dict(storage_key=record.storage_key, sha256=record.file_hash, size_bytes=record.file_size_bytes)))
+"""))
+        manifest = json.dumps({"schema": documents.SCHEMA, "manifest_id": uuid4().hex,
+                               "storage_provider": "minio", "objects": [item]}).encode()
+        (directory / "manifest.json").write_bytes(manifest)
+        digest = sha256_hex(manifest)
+        encoded = run("python", "-c", """
+import base64, sys
+from app.services.document_storage import document_storage_client
+print(base64.b64encode(document_storage_client().get_document(sys.argv[1])).decode())
+""", item["storage_key"])
+        backup = base64.b64decode(encoded, validate=True)
+        assert sha256_hex(backup) == item["sha256"]
+        (directory / "object.backup").write_bytes(backup)
+    return item, digest
+
+
+def _restore_document(image: str, directory: Path, digest: str, row: dict) -> None:
+    # The source has been removed. Restore only the saved bytes using the recovered PostgreSQL key.
+    with _isolated_store(image, TARGET) as run:
+        def verify(*, stderr=None):
+            return run(
+                "sh", "-ec", 'cat > /tmp/manifest.json && exec python -m app.services.document_storage_recovery '
+                '--manifest /tmp/manifest.json "$@"', "verify", "--manifest-sha256", digest,
+                "--source-bucket", SOURCE, "--recovery-bucket", TARGET,
+                input=(directory / "manifest.json").read_text(), stderr=stderr,
+            )
+
+        with pytest.raises(subprocess.CalledProcessError) as missing:
+            verify(stderr=subprocess.PIPE)
+        assert missing.value.returncode == 1
+        assert "Recovery verification failed (S3Error)" in missing.value.stderr
+        run("python", "-c", """
+import base64, io, sys
+from app.services.document_storage import _minio_client, settings
+data = base64.b64decode(sys.stdin.read(), validate=True)
+_minio_client().put_object(settings.minio_bucket_documents, sys.argv[1], io.BytesIO(data), len(data))
+""", row["storage_key"], input=base64.b64encode((directory / "object.backup").read_bytes()).decode())
+        result = json.loads(verify())
+        assert result["passed"] and not result["production_recovery_claimed"]
+        assert result["manifest_sha256"] == digest and result["storage_provider"] == row["storage_provider"]
+        assert (result["source_bucket"], result["recovery_bucket"]) == (SOURCE, TARGET)
+        check, = result["checks"]
+        assert check["storage_key"] == row["storage_key"] and check["actual_sha256"] == row["file_hash"]
+        assert check["actual_size_bytes"] == row["file_size_bytes"]
+        (directory / "document-recovery.json").write_text(json.dumps(result, indent=2) + "\n")
+        print(f"Source removed, empty bucket rejected, recovered document matched PostgreSQL, manifest {digest}")
 
 
 def _build(root: Path, sha: str) -> dict:
@@ -168,7 +275,9 @@ def test_release_rollback_and_recovery(tmp_path: Path, monkeypatch: pytest.Monke
 
     def check_restored_data(cid: str, user: str, db: str) -> None:
         assert _read("docker", "inspect", "-f", "{{.HostConfig.NetworkMode}}", cid) == "none"
-        assert _rows(cid, user, db) == expected
+        recovered = _rows(cid, user, db)
+        assert recovered == expected
+        _restore_document(current["api"]["image"], tmp_path, manifest_digest, recovered[1][0])
 
     def report_failure() -> None:
         # Only the disposable project is in scope. Never dump settings or the container environment.
@@ -189,7 +298,9 @@ def test_release_rollback_and_recovery(tmp_path: Path, monkeypatch: pytest.Monke
         sql = ("docker", "exec", pg, "psql", "-XAt", "-v", "ON_ERROR_STOP=1", "-U", "fixture", "-d", "fixture")
         revision = _read(*sql, "-c", recovery._SINGLE_REVISION_SQL)
         assert revision == ScriptDirectory(str(ROOT / "apps/api/alembic")).get_current_head()
-        _read(*sql, "-c", SEED)
+        item, manifest_digest = _backup_document(current["api"]["image"], tmp_path)
+        _read(*sql, "-v", f"doc_key={item['storage_key']}", "-v", f"doc_hash={item['sha256']}",
+              "-v", f"doc_size={item['size_bytes']}", "-f", "-", input=SEED)
         expected = _rows(pg, "fixture", "fixture")
         baseline = switch(current, "candidate")
         dump, _ = recovery.create_backup(compose_file=compose_file, env_file=env_file, output_dir=tmp_path)
@@ -216,3 +327,4 @@ def test_release_rollback_and_recovery(tmp_path: Path, monkeypatch: pytest.Monke
     output = Path(os.environ["RUNNER_TEMP"]) / "aios-recovery"
     output.mkdir()
     shutil.copyfile(receipt, output / receipt.name)
+    shutil.copyfile(tmp_path / "document-recovery.json", output / "document-recovery.json")

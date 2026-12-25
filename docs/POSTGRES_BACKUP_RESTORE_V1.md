@@ -137,12 +137,12 @@ On pull requests into `main`, the V12 rollback and recovery job runs `apps/api/t
 
 1. Start PostgreSQL 16 and Redis on an internal network. Migrate once to the candidate head and insert a synthetic lead, document and agent run.
 2. Start the candidate API, web app, worker and scheduler. Check image identities, health or process status and database compatibility. Require a Celery ping and compare the installed Celery, Kombu and Redis client versions to each image's constraints.
-3. Use the existing backup and restore functions. In addition to the CLI checks, the test inspects network isolation and compares every field and relationship in the three restored rows before a receipt can be issued.
+3. Use the existing backup and restore functions. The test checks isolation and compares every field and relationship in the three restored rows. It also uses the restored document key to [recover the matching synthetic file](DOCUMENT_STORAGE_BACKUP_RECOVERY_V1.md#isolated-ci-rehearsal) before a database receipt can be issued.
 4. Switch only the four application services to the ancestor, then return to the original candidate images even if the rollback check fails. Repeat the checks at each switch. The PostgreSQL and Redis containers must keep their identities and start times. The revision, linked records and a synthetic Redis key must remain unchanged.
 
-After cleanup, the job uploads only the synthetic restore receipt for seven days. The job log ties its dump digest to the tested commits and image IDs. A failure at any stage prevents upload.
+After cleanup, the job uploads only the two synthetic verification receipts for seven days. The job log ties the dump and manifest digests to the tested commits and image IDs. A failure at any stage prevents upload.
 
-Production still requires a separately approved rollback target, retained images, a representative protected backup and recovery verification under the [deployment procedure](../infrastructure/deployment/README.md). The rehearsal uses test settings and covers neither ingress nor external object storage. It never issues operational gate receipts.
+Production still requires a separately approved rollback target, retained images, a representative protected backup and recovery verification under the [deployment procedure](../infrastructure/deployment/README.md). The rehearsal uses test settings. Ingress and recovery from an actual provider backup remain open. The job never issues operational gate receipts.
 
 ## Roadmap relationship
 
