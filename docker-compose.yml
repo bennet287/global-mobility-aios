@@ -147,7 +147,7 @@ services:
       - qdrant_data:/qdrant/storage
 
   minio:
-    image: minio/minio:latest
+    build: ./infrastructure/minio
     container_name: gmai-minio
     command: server /data --console-address ":9001"
     environment:

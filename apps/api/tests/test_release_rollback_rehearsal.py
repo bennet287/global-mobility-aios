@@ -24,8 +24,7 @@ from scripts import production_release_identity as release
 
 ROOT = Path(__file__).resolve().parents[3]
 APPS = ("api", "web", "worker", "beat")
-# Disposable AMD64 server for this test only. No published ports or host mounts.
-MINIO_IMAGE = "minio/minio@sha256:e08497cde44985e0c36cacd391c9723831293d789d569cc967685f2fe17a7463"
+MINIO_IMAGE = "aios-rehearsal-minio:local"
 SOURCE = "rehearsal-original"
 TARGET = "rehearsal-recovered"
 SEED = """
@@ -58,7 +57,7 @@ def _isolated_store(api_image: str, bucket: str):
     """Run the release's storage adapter on the disposable server's loopback only."""
     user, secret = secrets.token_hex(8), secrets.token_hex(24)
     server = _read(
-        "docker", "run", "-d", "--network", "none", "-e", "MINIO_ROOT_USER", "-e", "MINIO_ROOT_PASSWORD",
+        "docker", "run", "-d", "--pull", "never", "--network", "none", "-e", "MINIO_ROOT_USER", "-e", "MINIO_ROOT_PASSWORD",
         MINIO_IMAGE, "server", "/data",
         env={**os.environ, "MINIO_ROOT_USER": user, "MINIO_ROOT_PASSWORD": secret},
     )

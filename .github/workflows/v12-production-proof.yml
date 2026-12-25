@@ -386,6 +386,8 @@ jobs:
             apps/api/constraints.txt
       - name: Install constrained API dependencies
         run: python -m pip install -r apps/api/requirements.txt -c apps/api/constraints.txt
+      - name: Build the isolated object store from pinned upstream source
+        run: docker build --tag aios-rehearsal-minio:local infrastructure/minio
       - name: Rehearse a retained-schema switch and linked database and document recovery
         env:
           AIOS_TEST_CANDIDATE_SHA: ${{ github.event.pull_request.head.sha }}

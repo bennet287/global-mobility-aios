@@ -53,6 +53,8 @@ Use a fresh receipt path for each attempt. The CLI refuses to overwrite an exist
 
 ## Isolated CI rehearsal
 
+The V12 job and local Compose service share [one test server build](../infrastructure/minio/Dockerfile) pinned to the upstream MinIO release commit. Both build locally because the old image cannot be pulled anonymously. Production continues to require a separately provisioned external object store.
+
 The V12 rollback job uses the candidate API image with two successive disposable MinIO servers, each on an isolated loopback network. It freezes a manifest before reading the synthetic object into a backup and removes the original server and volume. The separate target must fail verification while empty. The job restores the saved bytes using the key from the independently restored PostgreSQL row and compares the key, size and digest to both the manifest and the recovered row.
 
 Only the two synthetic JSON receipts are uploaded after the full rehearsal and cleanup succeed. The temporary backup, manifest and credentials stay on the runner. This checks an application-level copy in test mode. It provides no live evidence for provider snapshots, OCI, production encryption, privacy, retention or recovery times. Never populate production recovery settings from a CI receipt.
