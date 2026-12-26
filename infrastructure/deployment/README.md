@@ -19,9 +19,32 @@ python scripts/production_release_identity.py show --json
 python scripts/production_release_identity.py build --env-file .env.production
 ```
 
-The helper derives the exact 40-character Git commit and a deterministic SHA-256 fingerprint over the tracked production build/deployment inputs, then injects both into the API and web-derived images as OCI/custom image labels. Production Compose also tags those application images with the full commit plus configuration fingerprint, so a previously accepted release remains addressable as a concrete rollback image instead of being represented only by a mutable service tag. The all-zero values in `.env.production.example` exist only so static Compose validation can resolve the example file; they are not valid deployment evidence.
+The helper derives the exact 40-character Git commit and a deterministic SHA-256 fingerprint over the tracked production build/deployment inputs. Production Compose includes both in the API and web image tags and labels. A rebuild can reuse those tags and labels while changing the image bytes. The all-zero values in `.env.production.example` exist only for static Compose validation.
 
 This release identity is necessary but not sufficient for canary or production acceptance. A target-host acceptance executor must still inspect the **running** container/image labels and compare them with the prepared deployment-acceptance run, observe migration/health/networking behavior, and record immutable receipts. A successful image build or matching label alone is not a deployment, rollback or production-readiness claim.
+
+### Retain and verify application images
+
+Before a rollout, identify the previously accepted release that can safely serve the forward schema and handle the failure being mitigated. Record its approval and compatibility review separately. For a first deployment without such a fallback, keep rollback readiness blocked. A passing PR or a CI fixture cannot supply this approval.
+
+Use the trusted management helper separately for each clean release checkout with the exact locally built images. Set `RELEASE_ROOT` to that checkout and `PRIVATE_ARCHIVE` to a new file outside all checkouts on protected storage. Keep the two JSON results in a separate trusted record with the build provenance, platform, browser API origin and review decision.
+
+```bash
+python scripts/production_release_identity.py retain --release-root "$RELEASE_ROOT" --archive "$PRIVATE_ARCHIVE"
+```
+
+The command saves only the two named application images, checks their labels and Docker IDs before and after export, and publishes a private archive without overwriting an existing file. The result contains the commit, configuration fingerprint, API and web IDs and archive SHA-256. Treat the archive as sensitive and protect a separate copy from loss. Keep it out of Git and public artifacts. Plan separate retention for ingress, persistent data and host configuration.
+
+Test a reload on a clean, isolated Docker daemon with a compatible platform before depending on the archive. Use the digest and IDs from the trusted record. Reject an untrusted source or any mismatch. Loading can replace existing tags, so keep it separate from a running deployment.
+
+```bash
+printf '%s  %s\n' "$ARCHIVE_SHA256" "$PRIVATE_ARCHIVE" | sha256sum --check --strict - &&
+  docker image load --input "$PRIVATE_ARCHIVE" &&
+  python scripts/production_release_identity.py verify-images --release-root "$RELEASE_ROOT" \
+    --api-image-id "$API_IMAGE_ID" --web-image-id "$WEB_IMAGE_ID"
+```
+
+Repeat the read-only `verify-images` check on the intended host for each release. The API image also backs worker and beat. IDs here are Docker image IDs, not registry manifest digests. The CLI compares explicit values with local images. It does not authenticate the approval record, attest the build environment or authorize a deployment. Never derive expected IDs from the current tags at drill time.
 
 ### Phase 22 target-host foundation executor
 
@@ -55,7 +78,7 @@ The executor must itself run from a clean trusted `main` management checkout. Ke
 
 Do not place `.env.production` inside either release checkout; pass its protected host path explicitly.
 
-Before executing, both exact candidate and rollback API/web image tags must already exist locally with the canonical release labels. The executor does not build or pull a different release during the drill.
+Before executing, both exact candidate and rollback API/web image tags must already exist locally with the canonical release labels. Supply the four IDs from the [separately reviewed records](#retain-and-verify-application-images). The executor does not build, load or pull images during the drill.
 
 Run:
 
@@ -67,24 +90,25 @@ python scripts/phase22_target_host_acceptance.py record-release-networking \
   --env-file /secure/config/.env.production \
   --candidate-root /srv/aios/releases/<candidate-sha> \
   --rollback-root /srv/aios/releases/<rollback-sha> \
+  --candidate-api-image-id "$CANDIDATE_API_IMAGE_ID" \
+  --candidate-web-image-id "$CANDIDATE_WEB_IMAGE_ID" \
+  --rollback-api-image-id "$ROLLBACK_API_IMAGE_ID" \
+  --rollback-web-image-id "$ROLLBACK_WEB_IMAGE_ID" \
   --json
 ```
 
-The v2 executor:
+The v2 executor follows this sequence.
 
-1. verifies its clean `main` management checkout;
-2. verifies both release checkouts and deterministic configuration fingerprints;
-3. validates the signed external-network manifest through the existing Phase 22 validator and requires the protected `refs/heads/main` verifier provenance;
-4. verifies target-host identity, candidate running identity, and exact candidate/rollback image labels;
-5. restarts the candidate application/ingress and re-proves health/identity;
-6. records a read-only database compatibility baseline;
-7. retains the candidate's forward schema; never runs rollback `api-migrate` or schema downgrade;
-8. switches API/web/worker/beat/ingress to the exact rollback release using the same observed Compose project, without rebuilding images or recreating PostgreSQL/Redis;
-9. requires rollback health, exact labels, unchanged Alembic revision, model/schema compatibility, and unchanged stable lead-row count;
-10. restores the exact candidate application/ingress without running migrations;
-11. re-proves candidate health/identity/schema/data compatibility;
-12. waits for a newly transferred signed envelope whose observation started after restoration, then verifies the final public network;
-13. writes exactly one immutable existing `release_networking` receipt.
+1. Verify the clean `main` management checkout, both release checkouts and their configuration fingerprints.
+2. Validate the signed external-network manifest through the existing Phase 22 validator and require protected `refs/heads/main` verifier provenance.
+3. Check the target host, the labels and IDs of both local image pairs, and the running candidate images against the supplied IDs.
+4. Record PostgreSQL and Redis identities and start times. Restart the candidate applications and ingress, verify health and image identities, then capture the read-only database baseline.
+5. Keep the candidate's forward schema. Never run rollback `api-migrate` or a schema downgrade.
+6. Switch API, web, worker, beat and ingress in the same project. A temporary Compose override pins the four application services to Docker IDs.
+7. Check rollback health, exact images, unchanged Alembic revision, model/schema compatibility and stable lead-row count.
+8. Restore the exact candidate application images and ingress without running migrations. Repeat the health, identity, schema and data checks.
+9. Wait for a newly transferred signed envelope whose observation started after restoration and verify the final public network.
+10. Recheck the running candidate, retained tags and the original PostgreSQL and Redis containers and start times before recording success through the existing `release_networking` receipt.
 
 A failed rollback is recorded as failed evidence after candidate restoration is proven. Unverified restoration stops without writing a receipt and requires operator intervention. The database retains the already applied forward schema throughout the drill. Both application switches disable builds, pulls and dependency recreation.
 

@@ -9,6 +9,36 @@ import pytest
 from scripts import phase22_target_host_acceptance as executor
 
 
+CANDIDATE = executor.ReleaseImageIds("sha256:" + "1" * 64, "sha256:" + "2" * 64)
+ROLLBACK = executor.ReleaseImageIds("sha256:" + "3" * 64, "sha256:" + "4" * 64)
+
+
+def _running(images):
+    return tuple(executor.RunningContainerIdentity(f"gmai-{service}-prod", digest)
+                 for service, digest in images.services().items())
+
+
+def test_running_images_require_every_service_and_the_expected_build() -> None:
+    running = _running(CANDIDATE)
+    executor.verify_running_image_ids(running, CANDIDATE)
+    for changed in (running[:-1], (*running, running[0]), _running(ROLLBACK),
+                    (running[0], _running(ROLLBACK)[1], *running[2:])):
+        with pytest.raises(RuntimeError, match="running_id_mismatch"):
+            executor.verify_running_image_ids(changed, CANDIDATE)
+
+
+def test_retained_services_require_running_same_project_and_detect_restart(monkeypatch) -> None:
+    state = {"gmai-postgres-prod": "pg 12:00 true project", "gmai-redis-prod": "redis 12:00 true project"}
+    monkeypatch.setattr(executor, "_run_process", lambda command, **kwargs: state[command[-1]])
+    saved = executor.retained_service_state("project")
+    state["gmai-redis-prod"] = "redis 12:01 true project"
+    assert executor.retained_service_state("project") != saved
+    for value in ("pg 12:00 false project", "pg 12:00 true another", ""):
+        state["gmai-postgres-prod"] = value
+        with pytest.raises(RuntimeError, match="retained_service:unavailable"):
+            executor.retained_service_state("project")
+
+
 def test_target_environment_fingerprint_is_deterministic_and_sensitive() -> None:
     first = executor.target_environment_fingerprint(
         machine_id="machine-1",
@@ -155,14 +185,20 @@ def test_switch_release_retains_schema_and_never_runs_migrations_or_pulls(
 
     def fake_run(command: list[str], **kwargs):
         calls.append(command)
+        action = command.index("config" if "config" in command else "up")
+        assert command[action - 2:action] == ["-f", "-"]
+        assert json.loads(kwargs["stdin_text"]) == {
+            "services": {name: {"image": digest} for name, digest in ROLLBACK.services().items()}
+        }
         return ""
 
     monkeypatch.setattr(executor, "_run_process", fake_run)
-    monkeypatch.setattr(executor, "wait_release_ready", lambda **kwargs: ())
+    monkeypatch.setattr(executor, "wait_release_ready", lambda **kwargs: _running(ROLLBACK))
     monkeypatch.setattr(executor, "verify_local_https", lambda contract: None)
 
     executor.switch_release(
         release_root,
+        images=ROLLBACK,
         env_file=env_file,
         project_name="global-mobility-aios",
         commit_sha="a" * 40,
@@ -180,9 +216,11 @@ def test_switch_release_retains_schema_and_never_runs_migrations_or_pulls(
     assert calls[1][calls[1].index("--pull") + 1] == "never"
 
 
+@pytest.mark.parametrize("drift", [None, "initial", "late", "dependency", "retagged", "overlap"])
 def test_release_networking_v2_success_requires_real_rollback_and_restoration(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
+    drift: str | None,
 ) -> None:
     run = SimpleNamespace(
         id=__import__("uuid").UUID("11111111-1111-4111-8111-111111111111"),
@@ -228,10 +266,30 @@ def test_release_networking_v2_success_requires_real_rollback_and_restoration(
     )
     monkeypatch.setattr(executor, "wait_post_restore_external_observation", lambda *args, **kwargs: external)
     monkeypatch.setattr(executor, "resolve_target_environment_fingerprint", lambda: "e" * 64)
-    monkeypatch.setattr(executor, "verify_release_images", lambda **kwargs: None)
-    monkeypatch.setattr(executor, "verify_running_release_identity", lambda **kwargs: ())
+    switched: list[Path] = []
+    checked = []
+
+    def verify_images(*, commit_sha, configuration_fingerprint, expected):
+        assert expected == (CANDIDATE if commit_sha == run.release_commit_sha else ROLLBACK)
+        checked.append(expected)
+        if drift == "retagged" and len(switched) == 2 and expected == ROLLBACK:
+            raise RuntimeError("release_image:retained_id_mismatch")
+        return expected
+
+    def observe(**kwargs):
+        if drift == "initial" or (drift == "late" and len(switched) == 2):
+            return _running(ROLLBACK)
+        return _running(CANDIDATE)
+
+    monkeypatch.setattr(executor, "verify_release_images", verify_images)
+    monkeypatch.setattr(executor, "verify_running_release_identity", observe)
+    monkeypatch.setattr(executor, "retained_service_state",
+                        lambda project: ("pg", "changed" if drift == "dependency" and switched else "redis"))
     monkeypatch.setattr(executor, "resolve_compose_project_name", lambda: "global-mobility-aios")
-    monkeypatch.setattr(executor, "restart_candidate_release", lambda *args, **kwargs: None)
+    def restart(*args, **kwargs):
+        assert kwargs["images"] == CANDIDATE
+
+    monkeypatch.setattr(executor, "restart_candidate_release", restart)
 
     probes = iter(
         [
@@ -241,12 +299,11 @@ def test_release_networking_v2_success_requires_real_rollback_and_restoration(
         ]
     )
     monkeypatch.setattr(executor, "database_compatibility_probe", lambda: next(probes))
-    switched: list[Path] = []
-    monkeypatch.setattr(
-        executor,
-        "switch_release",
-        lambda root, **kwargs: switched.append(root),
-    )
+    def switch(root, **kwargs):
+        assert kwargs["images"] == (ROLLBACK if root == rollback_root else CANDIDATE)
+        switched.append(root)
+
+    monkeypatch.setattr(executor, "switch_release", switch)
     captured = {}
 
     def fake_record(*args, **kwargs):
@@ -255,16 +312,27 @@ def test_release_networking_v2_success_requires_real_rollback_and_restoration(
 
     monkeypatch.setattr(executor, "record_target_host_release_networking_receipt", fake_record)
 
-    result = executor.record_release_networking_v2(
-        object(),
-        tenant_key="default",
-        run_id=run.id,
-        external_network_envelope=envelope,
-        env_file=env_file,
-        candidate_root=candidate_root,
-        rollback_root=rollback_root,
-        timeout_seconds=60,
-    )
+    def invoke():
+        return executor.record_release_networking_v2(
+            object(), tenant_key="default", run_id=run.id, external_network_envelope=envelope,
+            env_file=env_file, candidate_root=candidate_root, rollback_root=rollback_root,
+            candidate_images=CANDIDATE, rollback_images=CANDIDATE if drift == "overlap" else ROLLBACK,
+            timeout_seconds=60,
+        )
+
+    if drift in {"initial", "late", "dependency", "overlap"}:
+        errors = {"initial": "running_id_mismatch", "overlap": "candidate_rollback_overlap"}
+        with pytest.raises(RuntimeError, match=errors.get(drift, "unverified_operator_intervention")):
+            invoke()
+        assert not captured
+        assert switched == ([] if drift in errors else [rollback_root, candidate_root])
+        return
+    result = invoke()
+    assert checked == [CANDIDATE, ROLLBACK] * 3
+    if drift == "retagged":
+        assert result["status"] == "failed"
+        assert captured["redacted_details"]["failure_code"] == "release_image:retained_id_mismatch"
+        return
 
     assert result["status"] == "satisfied"
     assert result["candidate_restored"] is True
@@ -324,7 +392,8 @@ def test_release_networking_v2_failed_rollback_still_attempts_candidate_restore(
     monkeypatch.setattr(executor, "wait_post_restore_external_observation", lambda *args, **kwargs: external)
     monkeypatch.setattr(executor, "resolve_target_environment_fingerprint", lambda: "e" * 64)
     monkeypatch.setattr(executor, "verify_release_images", lambda **kwargs: None)
-    monkeypatch.setattr(executor, "verify_running_release_identity", lambda **kwargs: ())
+    monkeypatch.setattr(executor, "verify_running_release_identity", lambda **kwargs: _running(CANDIDATE))
+    monkeypatch.setattr(executor, "retained_service_state", lambda project: ("pg", "redis"))
     monkeypatch.setattr(executor, "resolve_compose_project_name", lambda: "global-mobility-aios")
     monkeypatch.setattr(executor, "restart_candidate_release", lambda *args, **kwargs: None)
     probes = iter(
@@ -354,16 +423,10 @@ def test_release_networking_v2_failed_rollback_still_attempts_candidate_restore(
 
     def invoke():
         return executor.record_release_networking_v2(
-        object(),
-        tenant_key="default",
-        run_id=run.id,
-        external_network_envelope=envelope,
-        env_file=env_file,
-        candidate_root=candidate_root,
-        rollback_root=rollback_root,
-        timeout_seconds=60,
-    )
-
+            object(), tenant_key="default", run_id=run.id, external_network_envelope=envelope,
+            env_file=env_file, candidate_root=candidate_root, rollback_root=rollback_root,
+            candidate_images=CANDIDATE, rollback_images=ROLLBACK, timeout_seconds=60,
+        )
 
     if restore_failed:
         with pytest.raises(RuntimeError, match="unverified_operator_intervention"):
@@ -413,7 +476,15 @@ def test_post_restore_missing_evidence_times_out(monkeypatch: pytest.MonkeyPatch
 
 
 def test_failed_networking_drill_returns_nonzero(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(executor.sys, "argv", ["executor", "record-release-networking", "--run-id", "11111111-1111-4111-8111-111111111111", "--external-network-envelope", "/unused/envelope", "--env-file", "/unused/env", "--candidate-root", "/unused/candidate", "--rollback-root", "/unused/rollback", "--json"])
+    args = ["executor", "record-release-networking", "--run-id", "11111111-1111-4111-8111-111111111111",
+            "--external-network-envelope", "/unused/envelope", "--env-file", "/unused/env",
+            "--candidate-root", "/unused/candidate", "--rollback-root", "/unused/rollback", "--json"]
+    with pytest.raises(SystemExit):
+        executor._parser().parse_args(args[1:])
+    monkeypatch.setattr(executor.sys, "argv", [
+        *args, "--candidate-api-image-id", CANDIDATE.api, "--candidate-web-image-id", CANDIDATE.web,
+        "--rollback-api-image-id", ROLLBACK.api, "--rollback-web-image-id", ROLLBACK.web,
+    ])
     monkeypatch.setattr(executor, "register_models", lambda: None)
     monkeypatch.setattr(executor, "record_release_networking_v2", lambda *args, **kwargs: {"status": "failed", "candidate_restored": True})
     assert executor.main() == 1

@@ -7,6 +7,7 @@ import json
 import os
 import re
 import subprocess
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable, Mapping
@@ -14,6 +15,9 @@ from typing import Iterable, Mapping
 
 ROOT = Path(__file__).resolve().parents[1]
 RELEASE_IDENTITY_CONTRACT = "phase22.release-identity.v1"
+RELEASE_REVISION_LABEL = "org.opencontainers.image.revision"
+RELEASE_CONFIGURATION_LABEL = "com.global-mobility-aios.release-configuration-fingerprint"
+RELEASE_CONTRACT_LABEL = "com.global-mobility-aios.release-identity-contract"
 RELEASE_CONFIGURATION_PATHS: tuple[str, ...] = (
     "docker-compose.prod.yml",
     "apps/api/Dockerfile",
@@ -40,6 +44,89 @@ class ProductionReleaseIdentity:
     commit_sha: str
     configuration_fingerprint: str
     contract: str = RELEASE_IDENTITY_CONTRACT
+
+
+@dataclass(frozen=True)
+class ReleaseImageIds:
+    api: str
+    web: str
+
+    def __post_init__(self) -> None:
+        for value in (self.api, self.web):
+            if (not isinstance(value, str) or not re.fullmatch(r"sha256:[0-9a-f]{64}", value)
+                    or value == "sha256:" + "0" * 64):
+                raise ValueError("release_image:invalid_id")
+        if self.api == self.web:
+            raise ValueError("release_image:shared_api_web_id")
+
+    def services(self) -> dict[str, str]:
+        return {"api": self.api, "worker": self.api, "beat": self.api, "web": self.web}
+
+
+def release_image_tags(identity: ProductionReleaseIdentity) -> tuple[str, ...]:
+    if not _HEX40.fullmatch(identity.commit_sha) or not _HEX64.fullmatch(identity.configuration_fingerprint):
+        raise ValueError("release_image:invalid_identity")
+    return tuple(
+        f"global-mobility-aios-{service}:{identity.commit_sha}-{identity.configuration_fingerprint}"
+        for service in PRODUCTION_BUILD_SERVICES
+    )
+
+
+def verify_release_images(
+    *, commit_sha: str, configuration_fingerprint: str, expected: ReleaseImageIds | None = None,
+) -> ReleaseImageIds:
+    """Read each tag's ID and labels in the same Docker observation. Never pull."""
+    identity = ProductionReleaseIdentity(commit_sha, configuration_fingerprint)
+    ids = []
+    for tag in release_image_tags(identity):
+        try:
+            result = subprocess.run(
+                ["docker", "image", "inspect", "--format", "{{.Id}} {{json .Config.Labels}}", tag],
+                capture_output=True, text=True, timeout=30, check=True,
+            )
+            image_id, attributes = result.stdout.strip().split(" ", 1)
+            labels = json.loads(attributes)
+        except (OSError, subprocess.SubprocessError, ValueError) as exc:
+            raise RuntimeError("release_image:inspect_failed") from exc
+        if not isinstance(labels, dict):
+            raise RuntimeError("release_image:labels_missing")
+        if labels.get(RELEASE_REVISION_LABEL) != commit_sha:
+            raise RuntimeError("release_image:commit_mismatch")
+        if labels.get(RELEASE_CONFIGURATION_LABEL) != configuration_fingerprint:
+            raise RuntimeError("release_image:configuration_mismatch")
+        if labels.get(RELEASE_CONTRACT_LABEL) != RELEASE_IDENTITY_CONTRACT:
+            raise RuntimeError("release_image:contract_mismatch")
+        ids.append(image_id)
+    observed = ReleaseImageIds(*ids)
+    if expected is not None and observed != expected:
+        raise RuntimeError("release_image:retained_id_mismatch")
+    return observed
+
+
+def retain_release_images(*, root: Path, archive: Path) -> dict[str, str]:
+    """Publish a private, complete Docker archive without replacing a previous export."""
+    if any(archive.resolve().is_relative_to(checkout.resolve()) for checkout in (root, ROOT)):
+        raise ValueError("release_image:archive_inside_checkout")
+    identity = resolve_production_release_identity(root)
+    args = dict(commit_sha=identity.commit_sha, configuration_fingerprint=identity.configuration_fingerprint)
+    images = verify_release_images(**args)
+    with tempfile.NamedTemporaryFile(dir=archive.parent) as output:
+        try:
+            subprocess.run(
+                ["docker", "image", "save", *release_image_tags(identity)],
+                stdout=output, stderr=subprocess.PIPE, timeout=900, check=True,
+            )
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise RuntimeError("release_image:export_failed") from exc
+        output.flush()
+        if not os.fstat(output.fileno()).st_size:
+            raise RuntimeError("release_image:empty_export")
+        os.fsync(output.fileno())
+        output.seek(0)
+        digest = hashlib.file_digest(output, "sha256").hexdigest()
+        verify_release_images(**args, expected=images)
+        os.link(output.name, archive)
+    return {**args, "api_image_id": images.api, "web_image_id": images.web, "archive_sha256": digest}
 
 
 def _sha256_bytes(value: bytes) -> str:
@@ -189,6 +276,14 @@ def main() -> int:
     show_parser = subparsers.add_parser("show", help="Print the exact release identity for this checkout")
     show_parser.add_argument("--json", action="store_true", help="Print machine-readable JSON")
 
+    retain = subparsers.add_parser("retain", help="Export both local release images and print JSON for private review")
+    retain.add_argument("--archive", required=True, type=Path)
+    verify = subparsers.add_parser("verify-images", help="Check local tags and labels against retained image IDs")
+    verify.add_argument("--api-image-id", required=True)
+    verify.add_argument("--web-image-id", required=True)
+    for action in (retain, verify):
+        action.add_argument("--release-root", type=Path, default=ROOT, help="Clean release checkout to inspect")
+
     build_parser = subparsers.add_parser(
         "build",
         help="Build production application images with exact release identity labels",
@@ -207,6 +302,17 @@ def main() -> int:
 
     args = parser.parse_args()
     try:
+        if args.command == "retain":
+            print(json.dumps(retain_release_images(root=args.release_root, archive=args.archive), sort_keys=True))
+            return 0
+        if args.command == "verify-images":
+            identity = resolve_production_release_identity(args.release_root)
+            verify_release_images(
+                commit_sha=identity.commit_sha, configuration_fingerprint=identity.configuration_fingerprint,
+                expected=ReleaseImageIds(args.api_image_id, args.web_image_id),
+            )
+            print(f"Verified both local application images for {identity.commit_sha}")
+            return 0
         if args.command == "show":
             identity = resolve_production_release_identity(ROOT)
         else:

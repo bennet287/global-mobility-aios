@@ -19,6 +19,8 @@ from uuid import UUID
 
 ROOT = Path(__file__).resolve().parents[1]
 API_ROOT = ROOT / "apps" / "api"
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 if str(API_ROOT) not in sys.path:
     sys.path.insert(0, str(API_ROOT))
 
@@ -50,16 +52,18 @@ from app.services.production_deployment_acceptance import (
     record_target_host_release_networking_receipt,
     validated_deployment_networking_contract,
 )
-from scripts.production_release_identity import compute_release_configuration_fingerprint
+from scripts.production_release_identity import (
+    RELEASE_CONFIGURATION_LABEL,
+    RELEASE_CONTRACT_LABEL,
+    RELEASE_IDENTITY_CONTRACT,
+    RELEASE_REVISION_LABEL,
+    ReleaseImageIds,
+    compute_release_configuration_fingerprint,
+    verify_release_images,
+)
 
 
 HOST_IDENTITY_CONTRACT = "phase22.target-host-environment.v1"
-RELEASE_IDENTITY_CONTRACT = "phase22.release-identity.v1"
-RELEASE_REVISION_LABEL = "org.opencontainers.image.revision"
-RELEASE_CONFIGURATION_LABEL = (
-    "com.global-mobility-aios.release-configuration-fingerprint"
-)
-RELEASE_CONTRACT_LABEL = "com.global-mobility-aios.release-identity-contract"
 PRODUCTION_APPLICATION_CONTAINERS = (
     "gmai-api-prod",
     "gmai-web-prod",
@@ -253,6 +257,7 @@ def _run_process(
     *,
     cwd: Path = ROOT,
     env: dict[str, str] | None = None,
+    stdin_text: str | None = None,
     timeout: int = 300,
     label: str = "command",
 ) -> str:
@@ -261,6 +266,7 @@ def _run_process(
             command,
             cwd=cwd,
             env=env,
+            input=stdin_text,
             capture_output=True,
             text=True,
             check=False,
@@ -315,35 +321,35 @@ def verify_release_checkout(
         raise RuntimeError("release_checkout:compose_missing")
 
 
-def _image_labels(image_reference: str) -> dict[str, str]:
-    payload = _run_text(
-        ["docker", "image", "inspect", "--format", "{{json .Config.Labels}}", image_reference]
-    )
-    try:
-        parsed = json.loads(payload)
-    except json.JSONDecodeError as exc:
-        raise RuntimeError("release_image:labels_invalid") from exc
-    if not isinstance(parsed, dict):
-        raise RuntimeError("release_image:labels_missing")
-    return {str(key): str(value) for key, value in parsed.items()}
+def application_image_override(images: ReleaseImageIds) -> str:
+    # Compose receives this second file over stdin. A tag change cannot select a different build.
+    return json.dumps({"services": {name: {"image": value} for name, value in images.services().items()}})
 
 
-def verify_release_images(
-    *,
-    commit_sha: str,
-    configuration_fingerprint: str,
+def verify_running_image_ids(
+    running: tuple[RunningContainerIdentity, ...], images: ReleaseImageIds,
 ) -> None:
-    for image_reference in (
-        f"global-mobility-aios-api:{commit_sha}-{configuration_fingerprint}",
-        f"global-mobility-aios-web:{commit_sha}-{configuration_fingerprint}",
-    ):
-        labels = _image_labels(image_reference)
-        if labels.get(RELEASE_REVISION_LABEL) != commit_sha:
-            raise RuntimeError("release_image:commit_mismatch")
-        if labels.get(RELEASE_CONFIGURATION_LABEL) != configuration_fingerprint:
-            raise RuntimeError("release_image:configuration_mismatch")
-        if labels.get(RELEASE_CONTRACT_LABEL) != RELEASE_IDENTITY_CONTRACT:
-            raise RuntimeError("release_image:contract_mismatch")
+    expected = {f"gmai-{service}-prod": image for service, image in images.services().items()}
+    if len(running) != len(expected) or {item.container_name: item.image_id for item in running} != expected:
+        raise RuntimeError("release_image:running_id_mismatch")
+
+
+def retained_service_state(
+    project_name: str, *, containers: tuple[str, str] = ("gmai-postgres-prod", "gmai-redis-prod"),
+) -> tuple[str, ...]:
+    """Observe the original PostgreSQL and Redis containers, including intervening restarts."""
+    state = []
+    for container in containers:
+        value = _run_process(
+            ["docker", "inspect", "--format", '{{.Id}} {{.State.StartedAt}} {{.State.Running}} '
+             '{{index .Config.Labels "com.docker.compose.project"}}', container],
+            timeout=30, label="retained_service",
+        )
+        parts = value.split()
+        if len(parts) != 4 or parts[2:] != ["true", project_name]:
+            raise RuntimeError("retained_service:unavailable")
+        state.append(value)
+    return tuple(state)
 
 
 def resolve_compose_project_name() -> str:
@@ -570,6 +576,7 @@ def restart_candidate_release(
     project_name: str,
     commit_sha: str,
     configuration_fingerprint: str,
+    images: ReleaseImageIds,
     networking_contract: dict[str, Any],
     timeout_seconds: int,
 ) -> None:
@@ -588,11 +595,12 @@ def restart_candidate_release(
         timeout=timeout_seconds,
         label="candidate_restart",
     )
-    wait_release_ready(
+    running = wait_release_ready(
         expected_commit_sha=commit_sha,
         expected_configuration_fingerprint=configuration_fingerprint,
         timeout_seconds=timeout_seconds,
     )
+    verify_running_image_ids(running, images)
     verify_local_https(networking_contract)
 
 
@@ -603,6 +611,7 @@ def switch_release(
     project_name: str,
     commit_sha: str,
     configuration_fingerprint: str,
+    images: ReleaseImageIds,
     networking_contract: dict[str, Any],
     timeout_seconds: int,
 ) -> None:
@@ -610,9 +619,11 @@ def switch_release(
         commit_sha=commit_sha,
         configuration_fingerprint=configuration_fingerprint,
     )
-    base = _compose_base(release_root, env_file=env_file, project_name=project_name)
+    base = [*_compose_base(release_root, env_file=env_file, project_name=project_name), "-f", "-"]
+    override = application_image_override(images)
     _run_process(
         [*base, "config", "--quiet"],
+        stdin_text=override,
         cwd=release_root,
         env=env,
         timeout=60,
@@ -630,16 +641,18 @@ def switch_release(
             "--force-recreate",
             *RELEASE_SWITCH_SERVICES,
         ],
+        stdin_text=override,
         cwd=release_root,
         env=env,
         timeout=timeout_seconds,
         label="release_switch",
     )
-    wait_release_ready(
+    running = wait_release_ready(
         expected_commit_sha=commit_sha,
         expected_configuration_fingerprint=configuration_fingerprint,
         timeout_seconds=timeout_seconds,
     )
+    verify_running_image_ids(running, images)
     verify_local_https(networking_contract)
 
 
@@ -752,12 +765,16 @@ def record_release_networking_v2(
     env_file: Path,
     candidate_root: Path,
     rollback_root: Path,
+    candidate_images: ReleaseImageIds,
+    rollback_images: ReleaseImageIds,
     timeout_seconds: int = 180,
 ) -> dict[str, Any]:
     if timeout_seconds < 30 or timeout_seconds > 900:
         raise RuntimeError("executor_timeout:out_of_bounds")
     if not env_file.is_file():
         raise RuntimeError("production_env_file:missing")
+    if set(candidate_images.services().values()) & set(rollback_images.services().values()):
+        raise RuntimeError("release_image:candidate_rollback_overlap")
 
     context = _release_networking_executor_context(tenant_key)
     run, networking_contract = validated_deployment_networking_contract(
@@ -798,20 +815,28 @@ def record_release_networking_v2(
         raise RuntimeError("target_environment:fingerprint_mismatch")
     details["target_environment_fingerprint_verified"] = True
 
-    verify_release_images(
-        commit_sha=run.release_commit_sha,
-        configuration_fingerprint=run.release_configuration_fingerprint,
-    )
-    verify_release_images(
-        commit_sha=run.rollback_release_commit_sha,
-        configuration_fingerprint=run.rollback_configuration_fingerprint,
-    )
-    details["rollback_image_identity_verified"] = True
+    def check_retained_images() -> None:
+        verify_release_images(
+            commit_sha=run.release_commit_sha,
+            configuration_fingerprint=run.release_configuration_fingerprint,
+            expected=candidate_images,
+        )
+        verify_release_images(
+            commit_sha=run.rollback_release_commit_sha,
+            configuration_fingerprint=run.rollback_configuration_fingerprint,
+            expected=rollback_images,
+        )
 
-    verify_running_release_identity(
-        expected_commit_sha=run.release_commit_sha,
-        expected_configuration_fingerprint=run.release_configuration_fingerprint,
-    )
+    def check_candidate() -> None:
+        running = verify_running_release_identity(
+            expected_commit_sha=run.release_commit_sha,
+            expected_configuration_fingerprint=run.release_configuration_fingerprint,
+        )
+        verify_running_image_ids(running, candidate_images)
+
+    check_retained_images()
+    details["rollback_image_identity_verified"] = True
+    check_candidate()
     details["candidate_release_identity_verified"] = True
     project_name = resolve_compose_project_name()
 
@@ -839,6 +864,12 @@ def record_release_networking_v2(
             "candidate_restored": False,
         }
 
+    original_services = retained_service_state(project_name)
+
+    def check_services() -> None:
+        if resolve_compose_project_name() != project_name or retained_service_state(project_name) != original_services:
+            raise RuntimeError("retained_service:changed")
+
     baseline: DatabaseCompatibilityObservation | None = None
     failure_stage: str | None = None
     failure_code: str | None = None
@@ -847,6 +878,7 @@ def record_release_networking_v2(
     try:
         restart_candidate_release(
             candidate_root,
+            images=candidate_images,
             env_file=env_file,
             project_name=project_name,
             commit_sha=run.release_commit_sha,
@@ -854,14 +886,17 @@ def record_release_networking_v2(
             networking_contract=networking_contract,
             timeout_seconds=timeout_seconds,
         )
+        check_services()
         details["candidate_restart_verified"] = True
         details["candidate_restart_health_verified"] = True
         baseline = database_compatibility_probe()
         details["candidate_schema_revision_before"] = baseline.schema_revision
 
         rollback_started = True
+        check_retained_images()
         switch_release(
             rollback_root,
+            images=rollback_images,
             env_file=env_file,
             project_name=project_name,
             commit_sha=run.rollback_release_commit_sha,
@@ -869,6 +904,7 @@ def record_release_networking_v2(
             networking_contract=networking_contract,
             timeout_seconds=timeout_seconds,
         )
+        check_services()
         details["rollback_release_identity_verified"] = True
         details["rollback_health_verified"] = True
         rollback_probe = database_compatibility_probe()
@@ -893,6 +929,7 @@ def record_release_networking_v2(
         try:
             switch_release(
                 candidate_root,
+                images=candidate_images,
                 env_file=env_file,
                 project_name=project_name,
                 commit_sha=run.release_commit_sha,
@@ -900,6 +937,7 @@ def record_release_networking_v2(
                 networking_contract=networking_contract,
                 timeout_seconds=timeout_seconds,
             )
+            check_services()
             details["candidate_restored"] = True
             details["candidate_restore_identity_verified"] = True
             details["candidate_restore_health_verified"] = True
@@ -946,6 +984,19 @@ def record_release_networking_v2(
                 raise RuntimeError("external_network:post_restore_network_failed")
         except Exception as exc:
             failure_stage = "external_network_after_restore"
+            failure_code = _failure_code(exc)
+
+    # A signed observation can take minutes. Never rely solely on the pre-wait snapshot.
+    try:
+        check_candidate()
+        check_services()
+    except Exception as exc:
+        raise RuntimeError("candidate_restore:unverified_operator_intervention_required") from exc
+    if failure_stage is None:
+        try:
+            check_retained_images()
+        except Exception as exc:
+            failure_stage = "rollback"
             failure_code = _failure_code(exc)
 
     details["failure_stage"] = failure_stage
@@ -1079,6 +1130,9 @@ def _parser() -> argparse.ArgumentParser:
     networking.add_argument("--env-file", type=Path, required=True)
     networking.add_argument("--candidate-root", type=Path, required=True)
     networking.add_argument("--rollback-root", type=Path, required=True)
+    for role in ("candidate", "rollback"):
+        for service in ("api", "web"):
+            networking.add_argument(f"--{role}-{service}-image-id", required=True, help="Previously recorded Docker sha256 ID")
     networking.add_argument("--timeout-seconds", type=int, default=180)
     networking.add_argument("--json", action="store_true")
     return parser
@@ -1116,6 +1170,8 @@ def main() -> int:
                     env_file=args.env_file.resolve(),
                     candidate_root=args.candidate_root.resolve(),
                     rollback_root=args.rollback_root.resolve(),
+                    candidate_images=ReleaseImageIds(args.candidate_api_image_id, args.candidate_web_image_id),
+                    rollback_images=ReleaseImageIds(args.rollback_api_image_id, args.rollback_web_image_id),
                     timeout_seconds=args.timeout_seconds,
                 )
 

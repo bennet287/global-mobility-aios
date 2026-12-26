@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 import os
 import re
@@ -149,13 +150,13 @@ _minio_client().put_object(settings.minio_bucket_documents, sys.argv[1], io.Byte
         print(f"Source removed, empty bucket rejected, recovered document matched PostgreSQL, manifest {digest}")
 
 
-def _build(root: Path, sha: str) -> dict:
+def _build(root: Path, sha: str) -> tuple[dict, release.ReleaseImageIds]:
     env_file = root / ".env.production.example"
     identity = release.resolve_production_release_identity(root)
     assert identity.commit_sha == sha
     print(f"Building {sha} with configuration {identity.configuration_fingerprint}", flush=True)
     assert release.build_production_release_images(root=root, env_file=env_file) == identity
-    host.verify_release_images(commit_sha=sha, configuration_fingerprint=identity.configuration_fingerprint)
+    images = release.verify_release_images(commit_sha=sha, configuration_fingerprint=identity.configuration_fingerprint)
     config = json.loads(_read(
         "docker", "compose", "--env-file", str(env_file), "-f", str(root / "docker-compose.prod.yml"),
         "config", "--format", "json", env=release.production_build_environment(identity),
@@ -169,7 +170,29 @@ def _build(root: Path, sha: str) -> dict:
     for key in (*APPS, "api-migrate"):
         kind = "web" if key == "web" else "api"
         assert services[key]["image"] == f"global-mobility-aios-{kind}:{sha}-{identity.configuration_fingerprint}"
-    return services
+    return services, images
+
+
+def _reload_fixture(root: Path, archive: Path, expected: release.ReleaseImageIds) -> None:
+    """Only the disposable runner's two freshly built fixture tags may be removed."""
+    identity = release.resolve_production_release_identity(root)
+    tags = release.release_image_tags(identity)
+    result = release.retain_release_images(root=root, archive=archive)
+    assert (result["api_image_id"], result["web_image_id"]) == (expected.api, expected.web)
+    with archive.open("rb") as stream:
+        digest = hashlib.file_digest(stream, "sha256").hexdigest()
+    assert digest == result["archive_sha256"]
+    _read("docker", "image", "rm", "--no-prune", *tags)
+    for tag in tags:
+        with pytest.raises(subprocess.CalledProcessError):
+            _read("docker", "image", "inspect", tag, stderr=subprocess.PIPE)
+    _read("docker", "image", "load", "--input", str(archive))
+    release.verify_release_images(
+        commit_sha=identity.commit_sha, configuration_fingerprint=identity.configuration_fingerprint,
+        expected=expected,
+    )
+    archive.unlink()
+    print(f"Fixture tags removed and both image IDs recovered from private archive SHA-256 {digest}", flush=True)
 
 
 def _rows(container: str, user: str, db: str) -> list:
@@ -197,8 +220,9 @@ def test_release_rollback_and_recovery(tmp_path: Path, monkeypatch: pytest.Monke
     older = tmp_path / "previous"
     _read("git", "worktree", "add", "--detach", str(older), rollback, cwd=ROOT)
     try:
-        previous = _build(older, rollback)
-        current = _build(ROOT, candidate)
+        previous, rollback_ids = _build(older, rollback)
+        current, candidate_ids = _build(ROOT, candidate)
+        _reload_fixture(older, tmp_path / "fixture.tar", rollback_ids)
     finally:
         _read("git", "worktree", "remove", str(older), cwd=ROOT)
 
@@ -239,14 +263,16 @@ def test_release_rollback_and_recovery(tmp_path: Path, monkeypatch: pytest.Monke
         assert state == "running", f"{service} is {state} (exit {code})"
         return value
 
-    def retained() -> list[str]:
-        return [_read("docker", "inspect", "-f", "{{.Id}} {{.State.StartedAt}}", container(key))
-                for key in ("postgres", "redis")]
+    def retained() -> tuple[str, ...]:
+        return host.retained_service_state(
+            os.environ["COMPOSE_PROJECT_NAME"], containers=(container("postgres"), container("redis")),
+        )
 
-    def switch(images: dict, phase: str) -> dict:
+    def switch(images: dict, phase: str, expected_ids: release.ReleaseImageIds) -> dict:
         configure(images)
-        _read(*compose, "up", "-d", "--wait", "--wait-timeout", "120",
-              "--no-build", "--pull", "never", "--no-deps", "--force-recreate", *APPS)
+        _read(*compose, "-f", "-", "up", "-d", "--wait", "--wait-timeout", "120",
+              "--no-build", "--pull", "never", "--no-deps", "--force-recreate", *APPS,
+              input=host.application_image_override(expected_ids))
         observed = {}
         for key in APPS:
             cid = container(key)
@@ -255,6 +281,7 @@ def test_release_rollback_and_recovery(tmp_path: Path, monkeypatch: pytest.Monke
             if key in ("api", "web"):
                 assert _read("docker", "inspect", "-f", "{{.State.Health.Status}}", cid) == "healthy"
             observed[key] = image
+        assert observed == expected_ids.services()
         assert "pong" in _read(*compose, "exec", "-T", "worker", "celery", "-A", "app.core.celery_app",
                                "inspect", "ping", "--timeout=8")
         versions = _read(
@@ -308,7 +335,7 @@ def test_release_rollback_and_recovery(tmp_path: Path, monkeypatch: pytest.Monke
         assert document["storage_provider"] == "minio" and document["storage_key"] == item["storage_key"]
         assert document["file_hash"] == item["sha256"] and document["file_size_bytes"] == item["size_bytes"]
         print("Linked PostgreSQL fixture matches the pre-backup document manifest", flush=True)
-        baseline = switch(current, "candidate")
+        baseline = switch(current, "candidate", candidate_ids)
         dump, _ = recovery.create_backup(compose_file=compose_file, env_file=env_file, output_dir=tmp_path)
         receipt = recovery.verify_restore(backup_path=dump, check_restored_data=check_restored_data)
         restored = json.loads(receipt.read_text())
@@ -317,13 +344,13 @@ def test_release_rollback_and_recovery(tmp_path: Path, monkeypatch: pytest.Monke
         print(f"Isolated restore verified at {revision} with {restored['restored_public_table_count']} public tables, "
               f"dump SHA-256 {restored['sha256']}", flush=True)
         try:
-            earlier = switch(previous, "rollback")
+            earlier = switch(previous, "rollback", rollback_ids)
             assert all(earlier[key] != baseline[key] for key in APPS)
         except Exception:
             report_failure()
             raise
         finally:
-            assert switch(current, "restored candidate") == baseline
+            assert switch(current, "restored candidate", candidate_ids) == baseline
     except Exception:
         report_failure()
         raise
