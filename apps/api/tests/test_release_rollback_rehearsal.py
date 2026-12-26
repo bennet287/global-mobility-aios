@@ -177,7 +177,9 @@ def _rows(container: str, user: str, db: str) -> list:
         "docker", "exec", container, "psql", "-XAt", "-v", "ON_ERROR_STOP=1",
         "-U", user, "-d", db, "-c", SNAPSHOT,
     ))
-    assert all(len(table) == 1 for table in rows)
+    assert len(rows) == 3 and all(isinstance(table, list) and len(table) == 1 for table in rows), (
+        "Expected one linked lead, document and agent run in the rehearsal database"
+    )
     assert rows[0][0]["id"] == rows[1][0]["lead_id"] == rows[2][0]["lead_id"]
     return rows
 
@@ -294,13 +296,18 @@ def test_release_rollback_and_recovery(tmp_path: Path, monkeypatch: pytest.Monke
         pg = container("postgres")
         # Migrate exactly once with the candidate. A switch may never run migrations.
         _read(*compose, "run", "--rm", "--no-deps", "--pull", "never", "api-migrate")
-        sql = ("docker", "exec", pg, "psql", "-XAt", "-v", "ON_ERROR_STOP=1", "-U", "fixture", "-d", "fixture")
-        revision = _read(*sql, "-c", recovery._SINGLE_REVISION_SQL)
+        # psql reads the parameterized seed from stdin. Docker must forward it without a TTY.
+        sql = ("docker", "exec", "-i", pg, "psql", "-XAt", "-v", "ON_ERROR_STOP=1", "-U", "fixture", "-d", "fixture")
+        revision = _read(*sql, "-c", recovery._SINGLE_REVISION_SQL, input="")
         assert revision == ScriptDirectory(str(ROOT / "apps/api/alembic")).get_current_head()
         item, manifest_digest = _backup_document(current["api"]["image"], tmp_path)
         _read(*sql, "-v", f"doc_key={item['storage_key']}", "-v", f"doc_hash={item['sha256']}",
               "-v", f"doc_size={item['size_bytes']}", "-f", "-", input=SEED)
         expected = _rows(pg, "fixture", "fixture")
+        document = expected[1][0]
+        assert document["storage_provider"] == "minio" and document["storage_key"] == item["storage_key"]
+        assert document["file_hash"] == item["sha256"] and document["file_size_bytes"] == item["size_bytes"]
+        print("Linked PostgreSQL fixture matches the pre-backup document manifest", flush=True)
         baseline = switch(current, "candidate")
         dump, _ = recovery.create_backup(compose_file=compose_file, env_file=env_file, output_dir=tmp_path)
         receipt = recovery.verify_restore(backup_path=dump, check_restored_data=check_restored_data)
