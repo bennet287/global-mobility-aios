@@ -9,6 +9,7 @@ import re
 import secrets
 import shutil
 import subprocess
+import time
 from contextlib import contextmanager
 from pathlib import Path
 from uuid import uuid4
@@ -173,26 +174,65 @@ def _build(root: Path, sha: str) -> tuple[dict, release.ReleaseImageIds]:
     return services, images
 
 
-def _reload_fixture(root: Path, archive: Path, expected: release.ReleaseImageIds) -> None:
-    """Only the disposable runner's two freshly built fixture tags may be removed."""
-    identity = release.resolve_production_release_identity(root)
-    tags = release.release_image_tags(identity)
-    result = release.retain_release_images(root=root, archive=archive)
-    assert (result["api_image_id"], result["web_image_id"]) == (expected.api, expected.web)
-    with archive.open("rb") as stream:
-        digest = hashlib.file_digest(stream, "sha256").hexdigest()
-    assert digest == result["archive_sha256"]
-    _read("docker", "image", "rm", "--no-prune", *tags)
-    for tag in tags:
-        with pytest.raises(subprocess.CalledProcessError):
-            _read("docker", "image", "inspect", tag, stderr=subprocess.PIPE)
-    _read("docker", "image", "load", "--input", str(archive))
-    release.verify_release_images(
-        commit_sha=identity.commit_sha, configuration_fingerprint=identity.configuration_fingerprint,
-        expected=expected,
+@contextmanager
+def _clean_engine(monkeypatch: pytest.MonkeyPatch):
+    """Run the installed engine offline, with a new data directory and private containerd."""
+    assert os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted"
+    builder = _read("docker", "info", "--format", "{{.ID}}")
+    unit = "aios-" + uuid4().hex[:12]
+    runtime = Path("/run") / unit
+    data = f"/var/tmp/{unit}"
+    socket = runtime / "docker.sock"
+    config = Path(os.environ["RUNNER_TEMP"]) / f"{unit}.json"
+    config.write_text(json.dumps({"features": {"containerd-snapshotter": True}}))
+    # Mask the system containerd socket. Changing Docker's data root alone can still share layers.
+    _read(
+        "sudo", "-n", "systemd-run", "--quiet", "--collect", "--service-type=exec", f"--unit={unit}",
+        "--property=PrivateNetwork=yes", "--property=PrivateTmp=yes", "--property=Delegate=yes",
+        "--property=TemporaryFileSystem=/run/containerd", f"--property=RuntimeDirectory={unit}",
+        "--property=RuntimeMaxSec=900", "--property=TimeoutStopSec=45",
+        "/usr/bin/dockerd", f"--config-file={config}", f"--host=unix://{socket}",
+        f"--pidfile={runtime}/docker.pid", f"--exec-root={runtime}/exec", f"--data-root={data}",
+        "--bridge=none", "--iptables=false", "--ip6tables=false", "--ip-masq=false", "--ip-forward=false",
     )
+    try:
+        with monkeypatch.context() as isolated:
+            isolated.delenv("DOCKER_CONTEXT", raising=False)
+            isolated.setenv("DOCKER_HOST", f"unix://{socket}")
+            for _ in range(60):
+                if socket.exists() and subprocess.run(
+                    ["docker", "info"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10,
+                ).returncode == 0:
+                    break
+                time.sleep(0.5)
+            else:
+                log = _read("sudo", "-n", "journalctl", "--no-pager", "-u", unit, "-n", "12")
+                raise RuntimeError(f"Clean Docker engine failed to start: {log[-2000:]}")
+            engine = _read("docker", "info", "--format", "{{.ID}}")
+            assert builder and engine and engine != builder
+            assert _read("docker", "info", "--format", "{{.DockerRootDir}}") == data
+            assert not _read("docker", "image", "ls", "--all", "--quiet")
+            assert not _read("docker", "ps", "--all", "--quiet")
+            store = ("sudo", "-n", "ctr", "--address", str(runtime / "exec/containerd/containerd.sock"),
+                     "--namespace", "moby", "content", "ls", "--quiet")
+            assert not _read(*store), "Recovery engine already contains blobs"
+            print("Independent offline Docker engine verified: 0 images, 0 containers, 0 containerd blobs", flush=True)
+            yield store
+            assert _read("docker", "info", "--format", "{{.ID}}") == engine
+            assert not _read("docker", "ps", "--all", "--quiet")
+    finally:
+        config.unlink(missing_ok=True)
+        _read("sudo", "-n", "systemctl", "stop", unit)
+    assert not socket.exists() and _read("docker", "info", "--format", "{{.ID}}") == builder
+    print("Clean engine stopped and original builder connection restored", flush=True)
+
+
+def _load_archive(archive: Path, expected_digest: str) -> None:
+    with archive.open("rb") as stream:
+        if hashlib.file_digest(stream, "sha256").hexdigest() != expected_digest:
+            raise RuntimeError("Image archive changed before reload")
+    _read("docker", "image", "load", "--input", str(archive))
     archive.unlink()
-    print(f"Fixture tags removed and both image IDs recovered from private archive SHA-256 {digest}", flush=True)
 
 
 def _rows(container: str, user: str, db: str) -> list:
@@ -211,6 +251,7 @@ def test_release_rollback_and_recovery(tmp_path: Path, monkeypatch: pytest.Monke
     if "AIOS_TEST_ROLLBACK_SHA" not in os.environ:
         pytest.skip("Explicit Docker recovery job only")
     assert os.environ["GITHUB_ACTIONS"] == "true"
+    assert os.environ["RUNNER_ENVIRONMENT"] == "github-hosted" and os.environ["RUNNER_OS"] == "Linux"
     candidate = os.environ["AIOS_TEST_CANDIDATE_SHA"]
     rollback = os.environ["AIOS_TEST_ROLLBACK_SHA"]
     assert candidate != rollback and re.fullmatch("[0-9a-f]{40}", rollback)
@@ -218,15 +259,58 @@ def test_release_rollback_and_recovery(tmp_path: Path, monkeypatch: pytest.Monke
     _read("git", "merge-base", "--is-ancestor", rollback, candidate, cwd=ROOT)
 
     older = tmp_path / "previous"
+    archive = tmp_path / "fixture.tar"
     _read("git", "worktree", "add", "--detach", str(older), rollback, cwd=ROOT)
     try:
         previous, rollback_ids = _build(older, rollback)
         current, candidate_ids = _build(ROOT, candidate)
-        _reload_fixture(older, tmp_path / "fixture.tar", rollback_ids)
+        result = release.retain_release_images(root=older, archive=archive)
+        assert result["commit_sha"] == rollback
+        assert (result["api_image_id"], result["web_image_id"]) == (rollback_ids.api, rollback_ids.web)
     finally:
         _read("git", "worktree", "remove", str(older), cwd=ROOT)
 
+    # Stage the rest separately. No candidate or dependency layer may help the first restore.
+    supporting = tmp_path / "supporting.tar"
+    dependencies = [current[key]["image"] for key in ("postgres", "redis")]
+    for tag in dependencies:
+        _read("docker", "pull", tag)
+    _read("docker", "image", "save", "--output", str(supporting), current["api"]["image"],
+          current["web"]["image"], MINIO_IMAGE, *dependencies)
+    with supporting.open("rb") as stream:
+        support_digest = hashlib.file_digest(stream, "sha256").hexdigest()
+
     monkeypatch.setenv("COMPOSE_PROJECT_NAME", f"rehearsal-{uuid4().hex}")
+    with _clean_engine(monkeypatch) as store:
+        _load_archive(archive, result["archive_sha256"])
+        release.verify_release_images(
+            commit_sha=rollback, configuration_fingerprint=result["configuration_fingerprint"], expected=rollback_ids,
+        )
+        blobs = set(_read(*store).splitlines())
+        assert {rollback_ids.api, rollback_ids.web} <= blobs
+        assert not {candidate_ids.api, candidate_ids.web} & blobs
+        # Exercise each root filesystem before another archive can supply a missing shared layer.
+        run = ("docker", "run", "--rm", "--pull", "never", "--network", "none")
+        _read(*run, rollback_ids.api, "python", "-c",
+              "from pathlib import Path; import celery; assert Path('/app/app/main.py').stat().st_size")
+        _read(*run, rollback_ids.web, "node", "--check", "/app/server.js")
+        print(f"Rollback archive alone recovered both image IDs before dependencies, {len(blobs)} blobs, "
+              f"archive SHA-256 {result['archive_sha256']}", flush=True)
+        _load_archive(supporting, support_digest)
+        release.verify_release_images(
+            commit_sha=candidate, configuration_fingerprint=release.compute_release_configuration_fingerprint(ROOT),
+            expected=candidate_ids,
+        )
+        receipt = _rehearse(tmp_path, candidate, current, previous, candidate_ids, rollback_ids)
+
+    output = Path(os.environ["RUNNER_TEMP"]) / "aios-recovery"
+    output.mkdir()
+    shutil.copyfile(receipt, output / receipt.name)
+    shutil.copyfile(tmp_path / "document-recovery.json", output / "document-recovery.json")
+
+
+def _rehearse(tmp_path: Path, candidate: str, current: dict, previous: dict,
+              candidate_ids: release.ReleaseImageIds, rollback_ids: release.ReleaseImageIds) -> Path:
     compose_file = tmp_path / "compose.json"
     env_file = tmp_path / "empty.env"
     env_file.touch()
@@ -317,7 +401,8 @@ def test_release_rollback_and_recovery(tmp_path: Path, monkeypatch: pytest.Monke
 
     configure(current)
     try:
-        _read(*compose, "up", "-d", "--wait", "--wait-timeout", "90", "postgres", "redis")
+        _read(*compose, "up", "-d", "--pull", "never", "--no-build", "--wait", "--wait-timeout", "90",
+              "postgres", "redis")
         original_services = retained()
         assert _read(*compose, "exec", "-T", "redis", "redis-cli", "SET", "rehearsal:sentinel", candidate) == "OK"
         pg = container("postgres")
@@ -357,7 +442,4 @@ def test_release_rollback_and_recovery(tmp_path: Path, monkeypatch: pytest.Monke
     finally:
         _read(*compose, "down", "--volumes", "--timeout", "10")
 
-    output = Path(os.environ["RUNNER_TEMP"]) / "aios-recovery"
-    output.mkdir()
-    shutil.copyfile(receipt, output / receipt.name)
-    shutil.copyfile(tmp_path / "document-recovery.json", output / "document-recovery.json")
+    return receipt
