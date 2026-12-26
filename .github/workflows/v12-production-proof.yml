@@ -1,0 +1,565 @@
+name: V12 Production Proof
+
+on:
+  push:
+    branches:
+      - main
+      - "roadmap/**"
+  pull_request:
+
+concurrency:
+  group: v12-production-proof-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  repository-policy:
+    name: Repository policy and constraints
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Repository policy
+        run: python scripts/check_repo_policy.py --root .
+
+      - name: Release consistency
+        run: python scripts/check_release_consistency.py --root .
+
+      - name: Docker production profile
+        run: python scripts/check_docker_profile.py
+
+      - name: Resolve production Compose model
+        run: |
+          cp .env.production.example .env.production
+          trap 'rm -f .env.production' EXIT
+          docker compose --env-file .env.production -f docker-compose.prod.yml config >/tmp/gmai-production-compose.yml
+          docker compose --env-file .env.production -f docker-compose.prod.yml config --format json >/tmp/gmai-production-compose.json
+          python - <<'PY'
+          import json
+          from urllib.parse import urlsplit
+
+          with open('/tmp/gmai-production-compose.json', encoding='utf-8') as handle:
+              services = json.load(handle)['services']
+          for service in ('worker', 'api-migrate', 'beat'):
+              assert services[service]['image'] == services['api']['image']
+              assert services[service]['build'] == services['api']['build']
+          assert not services['postgres'].get('ports'), 'PostgreSQL must not publish a host port'
+          expected_env = {
+              'postgres': {'POSTGRES_USER', 'POSTGRES_PASSWORD_FILE', 'POSTGRES_DB'},
+              'api-migrate': {'APP_ENV', 'DATABASE_URL', 'DATABASE_PASSWORD_REF', 'DATABASE_AUTO_CREATE_TABLES'},
+              'beat': {'APP_ENV', 'REDIS_URL', 'CELERY_BEAT_SCHEDULER_ONLY'},
+          }
+          for service, keys in expected_env.items():
+              assert set(services[service].get('environment', {})) == keys, (
+                  f'{service} received unexpected environment variables'
+              )
+              assert 'env_file' not in services[service]
+          assert services['postgres']['environment']['POSTGRES_PASSWORD_FILE'] == '/run/secrets/aios/database/postgres_password'
+          shared_scopes = {'database', 'auth', 'automation', 'documents', 'storage', 'llm'}
+          expected_scopes = {
+              'postgres': {'database'}, 'api-migrate': {'database'},
+              'api': shared_scopes | {'bootstrap'}, 'worker': shared_scopes,
+              'beat': set(), 'web': set(), 'ingress': set(), 'redis': set(),
+          }
+          for service, scopes in expected_scopes.items():
+              volumes = services[service].get('volumes', [])
+              assert not any(volume.get('target') == '/run/secrets/aios' for volume in volumes)
+              secret_volumes = [volume for volume in volumes
+                                if volume.get('target', '').startswith('/run/secrets/aios/')]
+              assert {volume['target'] for volume in secret_volumes} == {
+                  f'/run/secrets/aios/{scope}' for scope in scopes
+              }, f'{service} received unexpected credential scopes'
+              assert len(secret_volumes) == len(scopes)
+              for volume in secret_volumes:
+                  scope = volume['target'].rsplit('/', 1)[1]
+                  assert volume['type'] == 'bind' and volume.get('read_only')
+                  # Compose versions may omit false fields from resolved JSON.
+                  # The source-profile check separately requires explicit false.
+                  assert volume.get('bind', {}).get('create_host_path', False) is False
+                  assert volume['source'] == f'/etc/global-mobility-aios/runtime-secrets/{scope}'
+          assert services['api']['environment']['AUTH_ADMIN_PASSWORD_REF'] == 'file:///run/secrets/aios/bootstrap/admin_password'
+          worker_env = services['worker'].get('environment', {})
+          assert 'env_file' not in services['worker']
+          runtime_refs = {'JWT_SECRET_REF', 'AUTOMATION_ENCRYPTION_KEY_REF',
+                          'AUTOMATION_ENCRYPTION_PREVIOUS_KEY_REF', 'AUTOMATION_WEBHOOK_SECRET_REF',
+                          'MINIO_ACCESS_KEY_REF', 'MINIO_SECRET_KEY_REF',
+                          'DOCUMENT_ACCESS_TOKEN_SECRET_REF'}
+          plaintext_secrets = {'JWT_SECRET', 'AUTOMATION_ENCRYPTION_KEY',
+                               'AUTOMATION_ENCRYPTION_PREVIOUS_KEY', 'AUTOMATION_WEBHOOK_SECRET',
+                               'MINIO_ACCESS_KEY', 'MINIO_SECRET_KEY', 'DOCUMENT_ACCESS_TOKEN_SECRET'}
+          assert {'APP_ENV', 'DATABASE_URL', 'DATABASE_PASSWORD_REF', 'REDIS_URL'} | runtime_refs <= set(worker_env)
+          assert not (plaintext_secrets & set(worker_env))
+          assert not ({'AUTH_ADMIN_PASSWORD', 'AUTH_ADMIN_PASSWORD_REF', 'AUTH_ADMIN_USERNAME', 'CORS_ALLOWED_ORIGINS',
+                       'POSTGRES_PASSWORD', 'WEB_DOMAIN', 'API_DOMAIN', 'NEXT_PUBLIC_API_BASE_URL'}
+                      & set(worker_env)), 'worker received unrelated production credentials or web values'
+          api_env = services['api'].get('environment', {})
+          assert 'env_file' not in services['api']
+          assert {'APP_ENV', 'DATABASE_URL', 'DATABASE_PASSWORD_REF', 'REDIS_URL', 'AUTH_ADMIN_PASSWORD_REF',
+                  'CORS_ALLOWED_ORIGINS'} | runtime_refs <= set(api_env)
+          assert not ((plaintext_secrets | {'AUTH_ADMIN_PASSWORD'}) & set(api_env))
+          assert not ({'POSTGRES_PASSWORD', 'POSTGRES_USER', 'POSTGRES_DB', 'WEB_DOMAIN',
+                       'API_DOMAIN', 'NEXT_PUBLIC_API_BASE_URL', 'API_PORT', 'WEB_PORT'} & set(api_env))
+          for key in ('DATABASE_URL', 'DATABASE_PASSWORD_REF', 'REDIS_URL', *sorted(runtime_refs)):
+              assert api_env[key] == worker_env[key], f'{key} differs between API and worker'
+          assert services['api-migrate']['environment']['DATABASE_PASSWORD_REF'] == api_env['DATABASE_PASSWORD_REF']
+          assert api_env['DATABASE_PASSWORD_REF'] == 'file:///run/secrets/aios/database/postgres_password'
+          assert urlsplit(api_env['DATABASE_URL']).password is None
+          for service in ('api', 'web'):
+              ports = services[service].get('ports', [])
+              assert ports and all(port.get('host_ip') == '127.0.0.1' for port in ports), (
+                  f'{service} must publish only to IPv4 loopback'
+              )
+          ingress_ports = services['ingress'].get('ports', [])
+          assert {port['target'] for port in ingress_ports} == {80, 443}
+          assert all(port.get('host_ip') in (None, '', '0.0.0.0', '::') for port in ingress_ports)
+          assert 'env_file' not in services['ingress']
+          PY
+
+      - name: Verify controlled-agent prompts in the production API and worker image
+        run: |
+          docker compose --env-file .env.production.example -f docker-compose.prod.yml build api
+          image=$(jq -er '.services.api.image' /tmp/gmai-production-compose.json)
+          docker run --rm --pull=never --network none --read-only -i "$image" python -B - <<'PY'
+          from app.agents.registry import CONTROLLED_AGENT_REGISTRY
+          from app.services.role_card_loader import build_system_prompt, load_role_card
+
+          assert CONTROLLED_AGENT_REGISTRY
+          for name, spec in CONTROLLED_AGENT_REGISTRY.items():
+              mission = load_role_card(spec["role_card"])["mission"]
+              assert mission and mission in build_system_prompt(name), name
+          print(f"Verified {len(CONTROLLED_AGENT_REGISTRY)} controlled-agent prompts")
+          PY
+
+      - name: Validate ingress configuration
+        run: |
+          cp .env.production.example .env.production
+          trap 'rm -f .env.production' EXIT
+          docker compose --env-file .env.production -f docker-compose.prod.yml run --rm --no-deps -e WEB_DOMAIN=app.aios-ci.org -e API_DOMAIN=api.aios-ci.org ingress caddy validate --config /etc/caddy/Caddyfile
+          if docker compose --env-file .env.production -f docker-compose.prod.yml run --rm --no-deps -e WEB_DOMAIN=http://unsafe.example -e API_DOMAIN=api.aios-ci.org ingress caddy validate --config /etc/caddy/Caddyfile; then
+            echo 'Ingress accepted an HTTP-scheme hostname' >&2
+            exit 1
+          fi
+
+      - name: Python dependency constraints
+        run: python scripts/check_python_dependency_constraints.py
+
+      - name: Diff hygiene
+        run: python scripts/check_diff_hygiene.py
+
+  backend-sqlite:
+    name: Backend regression (SQLite)
+    runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: sqlite:///./ci-production-proof.db
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            apps/api/requirements.txt
+            apps/api/constraints.txt
+
+      - name: Install backend dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r apps/api/requirements.txt -c apps/api/constraints.txt
+          python -m pip check
+
+      - name: Compile Python sources
+        run: python -m compileall -q apps/api/app scripts
+
+      - name: Load beat schedule with scoped production environment
+        run: |
+          env -i PATH="$PATH" PYTHONPATH="$PWD/apps/api" APP_ENV=production CELERY_BEAT_SCHEDULER_ONLY=true REDIS_URL=redis://127.0.0.1:6379/0 python - <<'PY'
+          from app.core.celery_app import celery_app
+          from app.core.config import settings
+
+          celery_app.loader.import_default_modules()
+          assert settings.is_production()
+          assert settings.celery_beat_scheduler_only
+          assert not celery_app.conf.include
+          assert celery_app.conf.broker_url == settings.redis_url
+          assert celery_app.conf.beat_schedule
+          assert all(entry['task'] for entry in celery_app.conf.beat_schedule.values())
+          PY
+
+      - name: Upgrade isolated SQLite schema through Alembic
+        run: python -m alembic -c alembic.ini upgrade head
+
+      - name: Backend pytest regression
+        run: python -m pytest apps/api/tests -q
+
+      - name: Migration consistency and physical schema
+        run: python scripts/check_database_migrations.py
+
+      - name: Local schema contract
+        run: python scripts/check_local_db_schema.py
+
+  frontend:
+    name: Frontend tests, types and build
+    runs-on: ubuntu-latest
+    env:
+      NEXT_PUBLIC_API_BASE_URL: http://127.0.0.1:8000
+      NEXT_PUBLIC_AUTH_ALLOW_HEADER_ROLE: "true"
+      NEXT_PUBLIC_GMAI_ROLE: admin
+      NEXT_PUBLIC_GMAI_USER: frontend-operator
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Frontend high-severity dependency audit
+        run: npm audit --audit-level=high
+
+      - name: Design foundation tests
+        run: npm run test:design-foundation
+
+      - name: Request/auth tests
+        run: npm run test:request-auth
+
+      - name: TypeScript check
+        run: npx tsc --noEmit
+
+      - name: Production build
+        run: npm run build
+
+      - name: Compiled auth tests
+        run: npm run test:compiled-auth
+
+      - name: Build production web container
+        run: >-
+          docker build
+          --target production
+          --build-arg NEXT_PUBLIC_API_BASE_URL=http://127.0.0.1:8000
+          --build-arg NEXT_PUBLIC_AUTH_ALLOW_HEADER_ROLE=false
+          -t gmai-web-production-proof
+          .
+
+      - name: Smoke production web container
+        run: |
+          container_id="$(docker run --rm -d --name gmai-web-production-proof -p 3000:3000 gmai-web-production-proof)"
+          cleanup() {
+            docker rm -f "$container_id" >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+          for attempt in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:3000/ >/dev/null \
+              && curl -fsS http://127.0.0.1:3000/manifest.json >/dev/null \
+              && curl -fsS http://127.0.0.1:3000/sw.js >/dev/null; then
+              exit 0
+            fi
+            sleep 1
+          done
+          docker logs "$container_id"
+          exit 1
+
+  postgres-governance:
+    name: PostgreSQL governance contracts
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: global_mobility_aios_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d global_mobility_aios_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql+psycopg://postgres:postgres@127.0.0.1:5432/global_mobility_aios_test
+      GMAI_TEST_DATABASE_URL: postgresql+psycopg://postgres:postgres@127.0.0.1:5432/global_mobility_aios_test
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0  # The upgrade test reads the original MVP schema from Git.
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            apps/api/requirements.txt
+            apps/api/constraints.txt
+
+      - name: Install backend dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r apps/api/requirements.txt -c apps/api/constraints.txt
+          python -m pip check
+
+      - name: Upgrade isolated PostgreSQL schema through Alembic
+        run: python -m alembic -c alembic.ini upgrade head
+
+      - name: Verify PostgreSQL migration and physical schema contract
+        run: python scripts/check_database_migrations.py
+
+      - name: Rehearse the populated MVP database upgrade on PostgreSQL
+        run: python -m pytest -v apps/api/tests/test_fresh_database_migrations.py::test_populated_mvp_postgres_upgrade
+
+      - name: Verify database-password probe against isolated PostgreSQL role
+        run: python -m pytest -q apps/api/tests/test_database_password_probe.py
+
+      - name: Run governed PostgreSQL contracts
+        run: >-
+          python -m pytest -q
+          apps/api/tests/test_connector_key_rotation.py
+          apps/api/tests/test_organization_rea_artifacts.py
+          apps/api/tests/test_organization_rea_admission.py
+          apps/api/tests/test_organization_rea_build.py
+          apps/api/tests/test_organization_rea_compilation.py
+          apps/api/tests/test_organization_eligibility_effect.py
+          apps/api/tests/test_organization_eligibility_orchestration.py
+          apps/api/tests/test_organization_eligibility_lineage_contract.py
+          apps/api/tests/test_organization_eligibility_immune_system.py
+          apps/api/tests/test_organization_eligibility_immune_recurrence.py
+          apps/api/tests/test_organization_eligibility_immune_orchestration.py
+          apps/api/tests/test_organization_eligibility_revision_conflict.py
+          apps/api/tests/test_organization_eligibility_revision_conflict_adversarial.py
+          apps/api/tests/test_organization_eligibility_revision_runtime_race.py
+          apps/api/tests/test_organization_eligibility_revision_runtime_race_adversarial.py
+          apps/api/tests/test_organization_eligibility_runtime_health.py
+          apps/api/tests/test_organization_eligibility_runtime_health_adversarial.py
+          apps/api/tests/test_organization_eligibility_immune_lineage.py
+          apps/api/tests/test_organization_eligibility_postgres_contract.py
+          apps/api/tests/test_organization_autonomy_promotion_policy_postgres.py
+          apps/api/tests/test_organization_autonomy_evidence_evaluation_postgres.py
+          apps/api/tests/test_organization_mobility_objective_execution_postgres.py
+          apps/api/tests/test_organization_mobility_live_organization_postgres.py
+
+  rollback-recovery:
+    name: Isolated release rollback and PostgreSQL recovery
+    if: github.event_name == 'pull_request' && github.base_ref == 'main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            apps/api/requirements.txt
+            apps/api/constraints.txt
+      - name: Install constrained API dependencies
+        run: python -m pip install -r apps/api/requirements.txt -c apps/api/constraints.txt
+      - name: Build the isolated object store from pinned upstream source
+        run: docker build --tag aios-rehearsal-minio:local infrastructure/minio
+      - name: Rehearse a retained-schema switch and linked database and document recovery
+        env:
+          AIOS_TEST_CANDIDATE_SHA: ${{ github.event.pull_request.head.sha }}
+          # Reviewed test fixture only. Never select a live rollback release here.
+          AIOS_TEST_ROLLBACK_SHA: 2a61d228fb410bab6032cf5ad1fec5251b4601a8
+        run: python -m pytest -v -s apps/api/tests/test_release_rollback_rehearsal.py
+      - name: Preserve only the two synthetic recovery receipts
+        uses: actions/upload-artifact@v4
+        with:
+          name: isolated-recovery-${{ github.event.pull_request.head.sha }}
+          path: |
+            ${{ runner.temp }}/aios-recovery/*.restore-verification-*.json
+            ${{ runner.temp }}/aios-recovery/document-recovery.json
+          if-no-files-found: error
+          retention-days: 7
+
+  living-organization-browser:
+    name: Living Organization + V2 hardening browser proof
+    needs: frontend
+    # Q15 compares exact screenshot bytes reviewed on Ubuntu 24.04.
+    runs-on: ubuntu-24.04
+    env:
+      NEXT_PUBLIC_API_BASE_URL: http://127.0.0.1:8000
+      NEXT_PUBLIC_AUTH_ALLOW_HEADER_ROLE: "true"
+      NEXT_PUBLIC_GMAI_ROLE: admin
+      NEXT_PUBLIC_GMAI_USER: frontend-operator
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: |
+            apps/web/package-lock.json
+            apps/web/e2e/package-lock.json
+
+      - name: Install and build frontend
+        working-directory: apps/web
+        run: |
+          npm ci
+          npm run build
+
+      - name: Install browser proof dependencies
+        working-directory: apps/web/e2e
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Run Living Organization and V2 hardening proof
+        working-directory: apps/web/e2e
+        run: >-
+          npx playwright test
+          tests/live-organization.spec.ts
+          tests/aios-v2-responsive.spec.ts
+          tests/aios-v2-accessibility.spec.ts
+          tests/aios-v2-structured-fallback.spec.ts
+          tests/aios-v2-zoom-contrast.spec.ts
+          tests/aios-v2-visual-regression.spec.ts
+          tests/aios-v2-truth-state.spec.ts
+          tests/aios-v2-assistive-touch.spec.ts
+          tests/aios-v2-visible-handoff.spec.ts
+          tests/aios-v2-work-state-character.spec.ts
+          tests/aios-v2-blocker-detail.spec.ts
+          tests/aios-v2-governed-conversation.spec.ts
+          tests/aios-v2-mission-collaboration.spec.ts
+          tests/aios-v2-owner-board-escalation.spec.ts
+          tests/aios-v2-completion-resolution.spec.ts
+          tests/aios-v2-history-replay.spec.ts
+          --project=chromium
+
+      - name: Upload browser failure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: v12-browser-failure-diagnostics
+          path: apps/web/e2e/test-results
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload Phase 7A visible handoff review
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase7a-visible-handoff-review
+          path: apps/web/e2e/phase7a-artifacts
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload Phase 7B work-state character review
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase7b-work-state-character-review
+          path: apps/web/e2e/phase7b-artifacts
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload Phase 7C blocker detail review
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase7c-blocker-detail-review
+          path: apps/web/e2e/phase7c-artifacts
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload Phase 7D governed conversation review
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase7d-governed-conversation-review
+          path: apps/web/e2e/phase7d-artifacts
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload Phase 7E Mission collaboration review
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase7e-mission-collaboration-review
+          path: apps/web/e2e/phase7e-artifacts
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload Phase 7F Owner Board escalation review
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase7f-owner-board-escalation-review
+          path: apps/web/e2e/phase7f-artifacts
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload Phase 7G completion resolution review
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase7g-completion-resolution-review
+          path: apps/web/e2e/phase7g-artifacts
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload Phase 7H replay semantic rendering review
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase7h-replay-semantic-rendering-review
+          path: apps/web/e2e/phase7h-artifacts
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Measure Q17 V2 performance baseline
+        if: always()
+        working-directory: apps/web/e2e
+        run: npx playwright test tests/aios-v2-performance-baseline.spec.ts --project=chromium
+
+      - name: Upload Q17 V2 performance profile
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: q17-v2-performance-profile
+          path: apps/web/e2e/performance-results/aios-v2-performance-baseline.json
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Measure Q18 intent-lazy consultant assets
+        if: always()
+        working-directory: apps/web/e2e
+        run: npx playwright test tests/aios-v2-consultant-asset-optimization.spec.ts --project=chromium
+
+      - name: Upload Q18 consultant asset profile
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: q18-consultant-asset-profile
+          path: apps/web/e2e/asset-results/aios-v2-consultant-assets.json
+          if-no-files-found: error
+          retention-days: 7
